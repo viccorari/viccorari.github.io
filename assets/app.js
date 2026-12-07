@@ -13,6 +13,8 @@
   const temaActual = () => raiz.dataset.tema || (matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'oscuro');
   const cambiarTema = () => { const t = temaActual() === 'oscuro' ? 'claro' : 'oscuro'; raiz.dataset.tema = t; try { localStorage.setItem('tema', t); } catch {} return t; };
   $('#tema')?.addEventListener('click', cambiarTema);
+  const elegir = () => { try { localStorage.setItem('idioma', $('#idi').dataset.idioma); } catch {} };
+  $('#idi')?.addEventListener('click', elegir);
 
   /* ---------- Lienzo: mesh + brazo con cinemática inversa ---------- */
   const lienzo = $('#lienzo');
@@ -104,7 +106,7 @@
       cv: () => { location.href = D.cv; return T.abriendo; },
       contact: () => `<a href="mailto:${D.correo}">${D.correo}</a> · <a href="${D.linkedin}">LinkedIn</a> · <a href="${D.github}">GitHub</a> · <a href="${D.orcid}">ORCID</a>`,
       theme: () => `${T.tema}: ${cambiarTema()}`,
-      lang: () => { location.href = D.otra; return '…'; },
+      lang: () => { elegir(); location.href = D.otra; return '…'; },
       sudo: () => T.sudo,
       clear: () => { sal.innerHTML = ''; return ''; },
     };
