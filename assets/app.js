@@ -40,17 +40,17 @@
     return api;
   }
 
-  /* ---------- 1. Escorpión robótico: 8 patas con IK de dos eslabones, pinzas y cola ---------- */
+  /* ---------- 1. Hexápodo (gemelo de mi robot impreso en 3D): 6 patas con IK, brazo con pinza, LiDAR y caja ---------- */
   escena('#escorpion', E => {
     let s, cab, col, patas, lectura = $('#lectura');
     const iniciar = () => {
       s = lim(E.W / 820, .8, 1.9);
       cab = { x: E.W * (E.W > 760 ? .74 : .55), y: E.H * (E.W > 760 ? .52 : .88), a: Math.PI };
-      col = Array.from({ length: 12 }, (_, i) => ({ x: cab.x + i * 12 * s, y: cab.y }));
-      patas = []; for (let i = 0; i < 4; i++) for (const l of [-1, 1]) patas.push({ i, l, g: (i + (l > 0 ? 1 : 0)) % 2, x: 0, y: 0, ax: 0, ay: 0, bx: 0, by: 0, k: 1, listo: false });
+      col = Array.from({ length: 6 }, (_, i) => ({ x: cab.x + i * 12 * s, y: cab.y }));
+      patas = []; for (let i = 0; i < 3; i++) for (const l of [-1, 1]) patas.push({ i, l, g: (i + (l > 0 ? 1 : 0)) % 2, x: 0, y: 0, ax: 0, ay: 0, bx: 0, by: 0, k: 1, listo: false });
     };
     const cuadro = () => {
-      const c = E.c, t = E.t, Ds = 12 * s, L = 17 * s, tx = css('--tx'), tx2 = css('--tx2'), ac = css('--ac'), ac3 = css('--ac3'), bg = css('--bg');
+      const c = E.c, t = E.t, Ds = 12 * s, L = 20 * s, tx = css('--tx'), tx2 = css('--tx2'), ac = css('--ac'), ac3 = css('--ac3'), bg = css('--bg');
       const m = E.p || { x: E.W * (E.W > 760 ? .7 + .2 * Math.sin(t * .31) : .5 + .3 * Math.sin(t * .31)), y: E.H * (E.W > 760 ? .5 + .3 * Math.sin(t * .47 + 1) : .88 + .06 * Math.sin(t * .47)) };
       const dx = m.x - cab.x, dy = m.y - cab.y, d = Math.hypot(dx, dy);
       let da = Math.atan2(dy, dx) - cab.a; da = Math.atan2(Math.sin(da), Math.cos(da));
@@ -59,7 +59,7 @@
       cab.x += Math.cos(cab.a) * v; cab.y += Math.sin(cab.a) * v;
       col[0].x = cab.x; col[0].y = cab.y;
       for (let i = 1; i < col.length; i++) {
-        const a = Math.atan2(col[i].y - col[i - 1].y, col[i].x - col[i - 1].x) + (i > 6 ? Math.sin(t * 2.2 + i * .7) * .025 * (i - 6) : 0);
+        const a = Math.atan2(col[i].y - col[i - 1].y, col[i].x - col[i - 1].x);
         col[i].x = col[i - 1].x + Math.cos(a) * Ds; col[i].y = col[i - 1].y + Math.sin(a) * Ds;
       }
       c.clearRect(0, 0, E.W, E.H); c.lineCap = 'round'; c.lineJoin = 'round';
@@ -68,9 +68,9 @@
       // patas
       const moviendo = g => patas.some(q => q.g === g && q.k < 1);
       for (const q of patas) {
-        const hi = 1 + q.i, aB = Math.atan2(col[hi - 1].y - col[hi].y, col[hi - 1].x - col[hi].x);
-        const hip = { x: col[hi].x + Math.cos(aB + q.l * 1.57) * 7 * s, y: col[hi].y + Math.sin(aB + q.l * 1.57) * 7 * s };
-        const r = dir(aB + q.l * (.85 + q.i * .38), L * 1.5), rest = { x: hip.x + r.x, y: hip.y + r.y };
+        const hi = 1 + q.i * 1.5 | 0, aB = Math.atan2(col[hi - 1].y - col[hi].y, col[hi - 1].x - col[hi].x);
+        const hip = { x: col[hi].x + Math.cos(aB + q.l * 1.57) * 13 * s, y: col[hi].y + Math.sin(aB + q.l * 1.57) * 13 * s };
+        const r = dir(aB + q.l * (.8 + q.i * .62), L * 1.5), rest = { x: hip.x + r.x, y: hip.y + r.y };
         if (!q.listo) { q.x = rest.x; q.y = rest.y; q.listo = true; }
         if (q.k >= 1 && Math.hypot(q.x - rest.x, q.y - rest.y) > 15 * s && !moviendo(1 - q.g)) { q.ax = q.x; q.ay = q.y; q.bx = rest.x + Math.cos(aB) * 11 * s * (v > 0 ? 1 : 0); q.by = rest.y + Math.sin(aB) * 11 * s * (v > 0 ? 1 : 0); q.k = 0; }
         if (q.k < 1) { q.k = Math.min(1, q.k + .15); const e = q.k * q.k * (3 - 2 * q.k); q.x = q.ax + (q.bx - q.ax) * e; q.y = q.ay + (q.by - q.ay) * e; }
@@ -81,25 +81,27 @@
         c.fillStyle = bg; c.strokeStyle = ac; c.lineWidth = 1.3; c.beginPath(); c.arc(rod.x, rod.y, 2.4 * s, 0, 7); c.fill(); c.stroke();
         c.fillStyle = q.k < 1 ? ac3 : ac; c.beginPath(); c.arc(q.x, q.y, (q.k < 1 ? 2.8 : 1.8) * s, 0, 7); c.fill();
       }
-      // pinzas
-      for (const l of [-1, 1]) {
-        const h = dir(cab.a + l * 1.0, 6 * s), o = { x: cab.x + h.x, y: cab.y + h.y }, e1 = dir(cab.a + l * .8, 20 * s), cd = { x: o.x + e1.x, y: o.y + e1.y };
-        const am = cab.a - l * .2 + lim(da, -.6, .6) * .5, e2 = dir(am, 17 * s), mn = { x: cd.x + e2.x, y: cd.y + e2.y }, ab = (d < 95 * s ? .12 + .3 * Math.abs(Math.sin(t * 9)) : .3 + .14 * Math.sin(t * 2.5 + l));
-        c.strokeStyle = tx2; c.lineWidth = 3.4 * s; c.beginPath(); c.moveTo(o.x, o.y); c.lineTo(cd.x, cd.y); c.lineTo(mn.x, mn.y); c.stroke();
-        c.strokeStyle = ac3; c.lineWidth = 2.4 * s; for (const k of [-1, 1]) { const f = dir(am + k * ab, 11 * s); c.beginPath(); c.moveTo(mn.x, mn.y); c.lineTo(mn.x + f.x, mn.y + f.y); c.stroke(); }
-        c.fillStyle = bg; c.strokeStyle = ac; c.lineWidth = 1.3; for (const j of [cd, mn]) { c.beginPath(); c.arc(j.x, j.y, 2.8 * s, 0, 7); c.fill(); c.stroke(); }
-      }
-      // cola y aguijón
-      c.strokeStyle = tx2; for (let i = 7; i < col.length; i++) { c.lineWidth = (7.5 - (i - 6) * .9) * s; c.beginPath(); c.moveTo(col[i - 1].x, col[i - 1].y); c.lineTo(col[i].x, col[i].y); c.stroke(); }
-      const u = col[col.length - 1], pu = col[col.length - 2], au = Math.atan2(u.y - pu.y, u.x - pu.x), p1 = dir(au, 13 * s), p2 = dir(au + 2.4, 5 * s), p3 = dir(au - 2.4, 5 * s);
-      c.fillStyle = ac3; c.beginPath(); c.moveTo(u.x + p1.x, u.y + p1.y); c.lineTo(u.x + p2.x, u.y + p2.y); c.lineTo(u.x + p3.x, u.y + p3.y); c.closePath(); c.fill();
-      // cuerpo
-      const an = [9, 12.5, 13.5, 12.5, 11, 9, 7];
-      for (let i = an.length - 1; i >= 0; i--) { c.fillStyle = bg; c.strokeStyle = i ? tx : ac; c.lineWidth = 1.8; c.beginPath(); c.arc(col[i].x, col[i].y, an[i] * s, 0, 7); c.fill(); c.stroke(); }
-      for (let i = 7; i < col.length; i++) { c.fillStyle = bg; c.strokeStyle = ac; c.lineWidth = 1.2; c.beginPath(); c.arc(col[i].x, col[i].y, 2.2 * s, 0, 7); c.fill(); c.stroke(); }
-      c.fillStyle = ac3; for (const l of [-1, 1]) { const o = dir(cab.a + l * .5, 5 * s); c.beginPath(); c.arc(cab.x + o.x, cab.y + o.y, 1.5 * s, 0, 7); c.fill(); }
+      // brazo con pinza (hombro, codo y garra), bajo la cara
+      { const o = { x: cab.x + Math.cos(cab.a) * 12 * s, y: cab.y + Math.sin(cab.a) * 12 * s }, am = cab.a + lim(da, -.7, .7) * .6, e1 = dir(cab.a + lim(da, -.5, .5) * .3, 19 * s), cd = { x: o.x + e1.x, y: o.y + e1.y }, e2 = dir(am, 16 * s), mn = { x: cd.x + e2.x, y: cd.y + e2.y }, ab = d < 100 * s ? .1 + .32 * Math.abs(Math.sin(t * 8)) : .32 + .12 * Math.sin(t * 2.4);
+        c.strokeStyle = ac3; c.lineWidth = 4.4 * s; c.beginPath(); c.moveTo(o.x, o.y); c.lineTo(cd.x, cd.y); c.lineTo(mn.x, mn.y); c.stroke();
+        c.lineWidth = 2.6 * s; for (const k of [-1, 1]) { const f = dir(am + k * ab, 11 * s); c.beginPath(); c.moveTo(mn.x, mn.y); c.lineTo(mn.x + f.x, mn.y + f.y); c.stroke(); }
+        c.fillStyle = bg; c.strokeStyle = tx; c.lineWidth = 1.4; for (const jn of [cd, mn]) { c.beginPath(); c.arc(jn.x, jn.y, 3 * s, 0, 7); c.fill(); c.stroke(); } }
+      // caja de carga trasera
+      { const u = col[col.length - 1], pu = col[col.length - 2], au = Math.atan2(u.y - pu.y, u.x - pu.x); c.save(); c.translate(u.x, u.y); c.rotate(au); c.fillStyle = bg; c.strokeStyle = tx2; c.lineWidth = 1.6; c.beginPath(); c.rect(-2 * s, -9 * s, 16 * s, 18 * s); c.fill(); c.stroke(); c.restore(); }
+      // cuerpo: placas y carcasa naranja
+      const an = [15, 19, 21, 21, 19, 15];
+      c.strokeStyle = tx2; c.lineWidth = 2; c.fillStyle = bg; for (let i = an.length - 1; i >= 0; i--) { c.beginPath(); c.arc(col[i].x, col[i].y, an[i] * s, 0, 7); c.fill(); }
+      c.beginPath(); for (let i = 0; i < an.length; i++) { c.moveTo(col[i].x + an[i] * s, col[i].y); c.arc(col[i].x, col[i].y, an[i] * s, 0, 7); } c.stroke();
+      c.fillStyle = bg; for (let i = 0; i < an.length; i++) { c.beginPath(); c.arc(col[i].x, col[i].y, an[i] * s - 1.5, 0, 7); c.fill(); }
+      const cx = (col[1].x + col[3].x) / 2, cy = (col[1].y + col[3].y) / 2;
+      c.fillStyle = ac3; c.globalAlpha = .92; c.beginPath(); c.ellipse(cx, cy, 26 * s, 16 * s, Math.atan2(col[0].y - col[3].y, col[0].x - col[3].x), 0, 7); c.fill(); c.globalAlpha = 1;
+      // visor con ojos y LiDAR giratorio
+      c.fillStyle = bg; for (const l of [-1, 1]) { const o = dir(cab.a + l * .32, 17 * s); c.beginPath(); c.arc(cab.x - Math.cos(cab.a) * 4 * s + o.x * .55, cab.y - Math.sin(cab.a) * 4 * s + o.y * .55, 2.4 * s, 0, 7); c.fill(); }
+      c.fillStyle = bg; c.strokeStyle = tx; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, 6.5 * s, 0, 7); c.fill(); c.stroke();
+      const lz = dir(t * 3.2, 150 * s), gr = c.createLinearGradient(cx, cy, cx + lz.x, cy + lz.y); gr.addColorStop(0, ac3); gr.addColorStop(1, 'transparent');
+      c.strokeStyle = gr; c.globalAlpha = .55; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + lz.x, cy + lz.y); c.stroke();
       c.globalAlpha = 1;
-      if (lectura && (E.t * 60 | 0) % 6 === 0) lectura.textContent = `θ ${(((cab.a * 180 / Math.PI) % 360 + 360) % 360).toFixed(0).padStart(3, '0')}°  v ${v.toFixed(1)}  ik 8×2`;
+      if (lectura && (E.t * 60 | 0) % 6 === 0) lectura.textContent = `θ ${(((cab.a * 180 / Math.PI) % 360 + 360) % 360).toFixed(0).padStart(3, '0')}°  v ${v.toFixed(1)}  ik 6×3`;
     };
     return { iniciar, cuadro };
   });
