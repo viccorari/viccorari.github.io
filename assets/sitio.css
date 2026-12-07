@@ -75,6 +75,13 @@ h4 { font-size: 12.5px; letter-spacing: 1.6px; text-transform: uppercase; color:
 #filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 #filtros button { border: 1px solid var(--bd); background: transparent; color: var(--tx2); border-radius: 999px; padding: 7px 15px; font: inherit; font-size: 14px; cursor: pointer; }
 #filtros button[aria-pressed="true"] { background: var(--ac); border-color: var(--ac); color: #031716; font-weight: 600; }
+#stack { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -8px 0 10px; font-size: 12.5px; }
+#stack .st-t { color: var(--tx2); letter-spacing: 1.5px; text-transform: uppercase; font-size: 11.5px; margin-right: 6px; }
+#stack button { border: 1px solid var(--bd); background: var(--sup); color: var(--tx2); border-radius: 7px; padding: 4px 9px; font: inherit; cursor: pointer; } #stack button i { font-style: normal; opacity: .55; margin-left: 2px; }
+#stack button:hover { border-color: var(--ac); color: var(--tx); } #stack button[aria-pressed="true"] { background: var(--ac3); border-color: var(--ac3); color: #1a1000; font-weight: 600; } #stack button[aria-pressed="true"] i { opacity: .8; }
+#stack details { flex-basis: 100%; } #stack summary { cursor: pointer; color: var(--ac); padding: 4px 0; width: max-content; } #stack details div { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+#cuenta { color: var(--tx2); font-size: 12.5px; margin: 0 0 18px; } #cuenta-n { color: var(--tx); font-weight: 700; } #limpiar { margin-left: 10px; border: 0; background: none; color: var(--ac3); font: inherit; cursor: pointer; }
+.chips .t { cursor: pointer; } .chips .t:hover { color: var(--tx); outline: 1px solid var(--ac3); } .chips .t.on { background: var(--ac3); color: #1a1000; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; grid-auto-flow: dense; }
 .card { background: var(--sup); border: 1px solid var(--bd); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; position: relative; overflow: hidden; transition: transform .2s, border-color .2s, box-shadow .2s; }
 .card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--ac) 60%, var(--bd)); box-shadow: var(--som); }

@@ -190,8 +190,23 @@
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visto'); $$('[data-n]', e.target).forEach(contar); io.unobserve(e.target); } }), { threshold: .08 });
     $$('.rev').forEach(e => io.observe(e));
   } else $$('.rev').forEach(e => e.classList.add('visto'));
-  const fichas = $$('#proyectos .card');
-  $$('#filtros button').forEach(b => b.addEventListener('click', () => { $$('#filtros button').forEach(x => x.setAttribute('aria-pressed', x === b)); const f = b.dataset.f; fichas.forEach(a => { a.hidden = f !== '*' && !a.dataset.cat.split(' ').includes(f); }); }));
+  /* Filtro de proyectos: una categoría y, además, varias tecnologías a la vez (basta con que el proyecto use una). */
+  const fichas = $$('#proyectos .card'), F = { cat: '*', tec: new Set() };
+  const aplicar = () => {
+    let n = 0;
+    fichas.forEach(a => { const ts = a.dataset.tec.split('|'); const ok = (F.cat === '*' || a.dataset.cat.split(' ').includes(F.cat)) && (!F.tec.size || ts.some(t => F.tec.has(t))); a.hidden = !ok; if (ok) n++; });
+    $$('#filtros button').forEach(x => x.setAttribute('aria-pressed', x.dataset.f === F.cat));
+    $$('#stack button').forEach(x => x.setAttribute('aria-pressed', F.tec.has(x.dataset.t)));
+    $$('.chips .t').forEach(x => x.classList.toggle('on', F.tec.has(x.dataset.t)));
+    const c = $('#cuenta-n'); if (c) c.textContent = n;
+    const l = $('#limpiar'); if (l) l.hidden = F.cat === '*' && !F.tec.size;
+    const d = $('#stack details'); if (d && [...F.tec].some(t => $(`#stack details button[data-t="${CSS.escape(t)}"]`))) d.open = true;
+  };
+  const alternar = t => { F.tec.has(t) ? F.tec.delete(t) : F.tec.add(t); aplicar(); };
+  $$('#filtros button').forEach(b => b.addEventListener('click', () => { F.cat = b.dataset.f; aplicar(); }));
+  $$('#stack button').forEach(b => b.addEventListener('click', () => alternar(b.dataset.t)));
+  $$('.chips .t').forEach(s => { s.addEventListener('click', () => alternar(s.dataset.t)); s.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(s.dataset.t); } }); });
+  $('#limpiar')?.addEventListener('click', () => { F.cat = '*'; F.tec.clear(); aplicar(); });
   $$('.card, .bento > div').forEach(el => el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px'); }));
 
   /* ---------- Terminal ---------- */
