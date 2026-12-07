@@ -45,10 +45,12 @@ h4 { font-size: 12.5px; letter-spacing: 1.6px; text-transform: uppercase; color:
 .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-top: 34px; }
 .bento > div { position: relative; overflow: hidden; background: var(--sup); border: 1px solid var(--bd); border-radius: 18px; padding: 20px; grid-column: span 2; }
 .bento > div::before, .card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(260px circle at var(--mx, -200px) var(--my, -200px), color-mix(in srgb, var(--ac) 14%, transparent), transparent 70%); pointer-events: none; }
+.bento.cuatro { grid-template-columns: repeat(4, 1fr); } .bento.cuatro > div { grid-column: auto; } @media (max-width: 760px) { .bento.cuatro { grid-template-columns: 1fr 1fr; } }
 .bento .g3 { grid-column: span 3; } .bento .g6 { grid-column: span 6; }
 .bento b.n { display: block; font-size: clamp(34px, 4.6vw, 54px); line-height: 1; letter-spacing: -.04em; font-weight: 800; background: linear-gradient(95deg, var(--ac), var(--ac2)); -webkit-background-clip: text; background-clip: text; color: transparent; margin-bottom: 8px; }
 .bento span { color: var(--tx2); font-size: 14.5px; } .bento h3 { margin: 0 0 6px; font-size: 18px; } .bento p { margin: 0; color: var(--tx2); font-size: 15px; }
-@media (max-width: 760px) { .bento > div, .bento .g3 { grid-column: span 3; } } @media (max-width: 480px) { .bento .g3.t { grid-column: span 6; } }
+@media (max-width: 760px) { .bento > div, .bento.cuatro { grid-template-columns: repeat(4, 1fr); } .bento.cuatro > div { grid-column: auto; } @media (max-width: 760px) { .bento.cuatro { grid-template-columns: 1fr 1fr; } }
+.bento .g3 { grid-column: span 3; } } @media (max-width: 480px) { .bento .g3.t { grid-column: span 6; } }
 /* ---- IA agéntica ---- */
 .flujo { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 34px 0 26px; counter-reset: p; }
 .flujo div { position: relative; padding: 18px 16px 18px 20px; border: 1px solid var(--bd); border-right: 0; background: var(--sup); counter-increment: p; }
