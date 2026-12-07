@@ -1,0 +1,1078 @@
+<!doctype html>
+<meta charset="utf-8"><meta property="og:title" content="Inverse kinematics by imitation · robot arm simulator"><meta property="og:description" content="Two humanoids, same task: classical IK versus imitation learning. Simulator of my IEEE LARS 2024 paper."><meta property="og:image" content="https://viccorari.github.io/tesis-bachiller/og.jpg"><meta property="og:type" content="website"><meta property="og:url" content="https://viccorari.github.io/tesis-bachiller/"><meta name="description" content="Two humanoids, same task: classical IK versus imitation learning. Simulator of my IEEE LARS 2024 paper."><meta name="twitter:card" content="summary_large_image"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ARA Imitation Simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: 3D stage on the left, control board on the right; stacked on phones. */
+:root {
+  --bg: #eef2f5; --panel: #ffffff; --fg: #13202b; --muted: #586979; --line: #d3dce4; --soft: #f5f8fa;
+  --accent: #c2410c; --accent-ink: #ffffff; --viewport: #e2e8ee; --grid: #b9c5cf;
+  --ok: #2b7a3b; --ok-bg: #e5f3e8; --bad: #b42318; --bad-bg: #fdecea; --sin: #4f6d8f;
+  --l1: #2f6fde; --l2: #d63a3a; --ring: #b7791f; --pm: #c99a06; --pivot: #7c3aed; --ppc: #0e9aa7; --joint: #2fa84f;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e141a; --panel: #141c24; --fg: #e3eaf0; --muted: #8fa1b2; --line: #263340; --soft: #18222c;
+  --accent: #ff7a33; --accent-ink: #1a0d05; --viewport: #101820; --grid: #2a3845;
+  --ok: #5cc072; --ok-bg: #16301e; --bad: #ff7b6e; --bad-bg: #3a1714; --sin: #8fb0d6; color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #0e141a; --panel: #141c24; --fg: #e3eaf0; --muted: #8fa1b2; --line: #263340; --soft: #18222c;
+  --accent: #ff7a33; --accent-ink: #1a0d05; --viewport: #101820; --grid: #2a3845;
+  --ok: #5cc072; --ok-bg: #16301e; --bad: #ff7b6e; --bad-bg: #3a1714; --sin: #8fb0d6; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 14px; line-height: 1.45; }
+.app { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 18px 32px; max-width: 1480px; margin: 0 auto; display: grid; gap: 16px; }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+h1 { font-family: var(--f-display); font-weight: 600; font-size: clamp(22px, 2.6vw, 30px); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.tag { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.cite { margin: 0; color: var(--muted); max-width: 70ch; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+.stage { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); display: grid; gap: 10px; min-width: 0; }
+.viewport { position: relative; height: min(76vh, 800px); min-height: 400px; background: var(--viewport); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#labels { position: absolute; inset: 0; pointer-events: none; }
+.lbl { position: absolute; transform: translate(8px, -50%); font-family: var(--f-mono); font-size: 12px; font-weight: 500; padding: 0 4px; border-radius: 3px; background: color-mix(in srgb, var(--viewport) 78%, transparent); white-space: nowrap; }
+.lbl.big { transform: translate(-50%, -100%); font-family: var(--f-body); font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--panel); border: 1.5px solid currentColor; text-align: center; }
+.lbl.big small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+.action-title { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); font-family: var(--f-display); font-weight: 600; font-size: clamp(18px, 2.2vw, 26px); color: var(--fg); background: color-mix(in srgb, var(--panel) 85%, transparent); border: 1px solid var(--line); padding: 4px 16px; border-radius: 99px; white-space: nowrap; pointer-events: none; }
+.status { position: absolute; bottom: 10px; right: 10px; left: auto; justify-content: flex-end; max-width: 55%; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.pill { font-family: var(--f-mono); font-size: 11.5px; padding: 3px 8px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); color: var(--fg); }
+.pill.warn { border-color: var(--accent); color: var(--accent); }
+.legend { position: absolute; left: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px 12px; max-width: calc(100% - 20px); font-size: 12px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 10px; pointer-events: none; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--panel); }
+.seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--fg); padding: 6px 10px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.toolbar .lab { font-size: 12px; color: var(--muted); }
+.opts { display: contents; }
+label.chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13px; }
+input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; display: grid; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+.tabs button { font: inherit; font-size: 13px; font-weight: 500; background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 11px 2px; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.pane { padding: 14px 16px; display: grid; gap: 12px; }
+.pane p.help { margin: 0; color: var(--muted); font-size: 13px; }
+h2 { font-family: var(--f-display); font-weight: 600; font-size: 16px; margin: 0; letter-spacing: .01em; }
+h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0; }
+.sl { display: grid; grid-template-columns: 74px minmax(0, 1fr) 66px; gap: 10px; align-items: center; }
+.sl label { font-family: var(--f-mono); font-size: 12.5px; }
+.sl output { font-family: var(--f-mono); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.sl input { width: 100%; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.acciones button { text-align: left; display: flex; gap: 8px; align-items: baseline; }
+.acciones button i { font-style: normal; font-family: var(--f-mono); font-size: 11px; color: var(--muted); min-width: 16px; }
+button.b { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: var(--r); border: 1px solid var(--line); background: var(--soft); color: var(--fg); cursor: pointer; }
+button.b:hover { border-color: var(--muted); }
+button.b.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.b[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+button:focus-visible, input:focus-visible, .file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: .55; cursor: progress; }
+.angles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ang { border: 1px solid var(--line); border-radius: var(--r); padding: 6px 8px; display: grid; gap: 2px; }
+.ang b { font-family: var(--f-mono); font-weight: 500; font-size: 12px; color: var(--muted); }
+.ang span { font-family: var(--f-mono); font-size: 14px; font-variant-numeric: tabular-nums; }
+.ang.ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.ang.bad { background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
+.ang.bad span { color: var(--bad); }
+.chain { border-top: 1px solid var(--line); padding: 14px 16px 16px; display: grid; gap: 10px; }
+dl.eqs { margin: 0; display: grid; gap: 0; }
+.eq { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 2px 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.eq:last-child { border-bottom: 0; }
+.eq dt { font-family: var(--f-mono); font-size: 11px; color: var(--accent); padding-top: 2px; }
+.eq dd { margin: 0; min-width: 0; }
+.eq .n { font-size: 12.5px; color: var(--muted); }
+.eq .v { font-family: var(--f-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metrics { width: 100%; border-collapse: collapse; font-size: 13px; }
+.metrics th, .metrics td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.metrics th:first-child, .metrics td:first-child { text-align: left; }
+.metrics thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.metrics td { font-family: var(--f-mono); font-size: 12.5px; }
+.metrics td:first-child { font-family: var(--f-body); font-size: 13px; }
+.metrics th.sin { color: var(--sin); } .metrics th.con { color: var(--accent); }
+.metrics td.win { color: var(--ok); font-weight: 500; }
+.bar { height: 6px; border-radius: 3px; background: var(--soft); border: 1px solid var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-family: var(--f-mono); font-size: 10px; }
+.file { display: grid; gap: 6px; border: 1px dashed var(--line); border-radius: var(--r); padding: 10px; font-size: 13px; }
+.file input { font: inherit; font-size: 12px; color: var(--muted); max-width: 100%; }
+.note { font-size: 12.5px; color: var(--muted); margin: 0; }
+.note b { color: var(--fg); font-weight: 600; }
+@media (max-width: 980px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .stage { position: static; }
+  .viewport { height: 62vh; min-height: 340px; }
+}
+@media (max-width: 420px) { .angles { grid-template-columns: repeat(2, 1fr); } .sl { grid-template-columns: 62px minmax(0,1fr) 58px; } .tabs button { font-size: 12px; } }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+
+<div class="app">
+  <header class="top">
+    <span class="tag">Anthropomorphic robotic arm · 7 DOF · 4 main angles</span>
+    <h1>Inverse Kinematics by Imitation</h1>
+    <p class="cite">Simulator of the model by Cornejo Arismendi and Barrios Aranibar (LARS 2024): dimensionality reduction, non-linear interpolation (NL-IA) and dimensionality expansion, using equations 1–32 of the paper.</p>
+  </header>
+
+  <main class="grid">
+    <section class="stage" aria-label="3D view">
+      <div class="viewport" id="viewport">
+        <canvas id="c" aria-label="Robots in 3D; drag to orbit the camera"></canvas>
+        <div id="labels"></div>
+        <div class="status" id="status"></div>
+        <div class="legend" id="legend"></div>
+        <div class="action-title" id="accion-titulo"></div>
+      </div>
+      <div class="toolbar">
+        <span class="lab">Pivot P<sub>m</sub></span>
+        <div class="seg" role="group" aria-label="Pivot axis">
+          <button id="eje-y" aria-pressed="true">minimum on Y (vertical)</button>
+          <button id="eje-z" aria-pressed="false">minimum on Z (as in paper)</button>
+        </div>
+        <span class="opts" id="opts-analisis">
+          <label class="chk"><input type="checkbox" id="ver-anillo" checked> Ring and vectors</label>
+          <label class="chk"><input type="checkbox" id="ver-esferas"> Spheres</label>
+          <label class="chk"><input type="checkbox" id="ver-fantasma" checked> Comparison arm</label>
+        </span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="t-comp" aria-selected="true" aria-controls="p-comp">Comparison</button>
+        <button role="tab" id="t-imit" aria-selected="false" aria-controls="p-imit">Imitation</button>
+        <button role="tab" id="t-obs" aria-selected="false" aria-controls="p-obs">Observation</button>
+        <button role="tab" id="t-ent" aria-selected="false" aria-controls="p-ent">Training</button>
+      </div>
+
+      <section class="pane" id="p-comp" role="tabpanel">
+        <p class="help">At every instant both robots receive the same targets for both hands. <b style="color:var(--sin)">Left, without the proposal</b>: traditional numerical IK (damped least squares, warm-started from the previous pose). <b style="color:var(--accent)">Right, with the proposal</b>: reduction → NL-IA → expansion (eq. 32) → inverse mapping, on both arms; the left arm uses the same network mirrored on X. A joint lit in red is outside the human range.</p>
+        <h3>Action</h3>
+        <div class="acciones" id="acciones"></div>
+        <div class="btns">
+          <button class="b" id="play" aria-pressed="true">Pause</button>
+          <button class="b" id="reiniciar">Restart action</button>
+        </div>
+        <div class="sl"><label for="vel">speed</label><input type="range" id="vel" min="0.25" max="2" step="0.25" value="1"><output id="vel-o"></output></div>
+        <h3>Performance on the current action</h3>
+        <table class="metrics" id="comp-metricas"></table>
+        <p class="note" id="nota-ref">Human reference: the elbow of the 10 real CMU motion-capture poses whose hand is closest to the same target (circular mean of their θ′<sub>0</sub>).</p>
+      </section>
+
+      <section class="pane" id="p-imit" role="tabpanel" hidden>
+        <p class="help">Fig. 4. Pick the target point P<sub>d</sub>; the NL-IA gives θ<sub>0</sub>, eq. 32 places the elbow and inverse mapping returns θ<sub>1</sub>…θ<sub>4</sub>. The grey arm is traditional numerical IK, without imitation.</p>
+        <h3>Target point P<sub>d</sub> (m, from the right shoulder)</h3>
+        <div class="sl"><label for="pdx">x lateral</label><input type="range" id="pdx" min="-0.6" max="0.6" step="0.005"><output id="pdx-o"></output></div>
+        <div class="sl"><label for="pdy">y height</label><input type="range" id="pdy" min="-0.6" max="0.6" step="0.005"><output id="pdy-o"></output></div>
+        <div class="sl"><label for="pdz">z depth</label><input type="range" id="pdz" min="-0.6" max="0.6" step="0.005"><output id="pdz-o"></output></div>
+        <h3>Poses</h3>
+        <div class="btns" id="presets"></div>
+        <div class="btns"><button class="b" id="tray" aria-pressed="false">Trace a circle in front of the chest</button></div>
+        <h3>Solution (inverse mapping)</h3>
+        <div class="angles" id="ang-imit"></div>
+      </section>
+
+      <section class="pane" id="p-obs" role="tabpanel" hidden>
+        <p class="help">Fig. 3. Captured angles θ′ (as recorded by the exoskeleton). Direct mapping (eqs. 2–8) gives P′<sub>c</sub> and P′<sub>d</sub>; the reduction (eqs. 9–31) summarises them as a single number θ′<sub>0</sub>. The grey arm is the replica the NL-IA produces for the same P′<sub>d</sub>.</p>
+        <div class="btns"><button class="b" id="pose-real">Load a real CMU pose</button></div>
+        <p class="note" id="pose-info"></p>
+        <h3>Captured angles θ′ (degrees)</h3>
+        <div id="obs-sliders"></div>
+        <h3>Reduced variable</h3>
+        <div class="angles" id="ang-obs"></div>
+      </section>
+
+      <section class="pane" id="p-ent" role="tabpanel" hidden>
+        <p class="help">Section II-C. The NL-IA (MLP-BP) learns θ′<sub>0</sub> from P′<sub>d</sub>. By default it loads the network trained offline on <b>real human arm motion</b> from the CMU Motion Capture Database, tested on trials it never saw. You can also retrain here in the browser.</p>
+        <h3>Pretrained on real data</h3>
+        <p class="note" id="cmu-info">Loading the CMU model…</p>
+        <table class="metrics" id="cmu-metricas"></table>
+        <h3>Retrain in the browser (3 → 24 → 24 → 1)</h3>
+        <div class="seg" role="group" aria-label="Data source">
+          <button id="src-cmu" aria-pressed="true">CMU real data</button>
+          <button id="src-sint" aria-pressed="false">Synthetic</button>
+        </div>
+        <div class="sl"><label for="n-demos">demos</label><input type="range" id="n-demos" min="300" max="3000" step="100" value="1200"><output id="n-demos-o"></output></div>
+        <div class="sl"><label for="epocas">epochs</label><input type="range" id="epocas" min="50" max="600" step="10" value="220"><output id="epocas-o"></output></div>
+        <div class="sl"><label for="ruido">noise σ</label><input type="range" id="ruido" min="0" max="10" step="0.5" value="2"><output id="ruido-o"></output></div>
+        <div class="btns"><button class="b primary" id="entrenar">Generate demonstrations and train</button></div>
+        <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+        <p class="note" id="fuente"></p>
+        <svg class="chart" id="curva" viewBox="0 0 340 130" role="img" aria-label="Training loss curve"></svg>
+        <table class="metrics" id="metricas"></table>
+        <label class="file" for="csv">
+          <span><b>Real exoskeleton capture</b>: CSV with θ1, θ2, θ3, θ4 in degrees, one row per sample. It replaces the synthetic demonstrations.</span>
+          <input type="file" id="csv" accept=".csv,text/csv,text/plain">
+        </label>
+        <p class="note">Synthetic demonstrations mimic a human preference (elbow low, not tucked into the torso, within joint ranges) with Gaussian noise σ around P<sub>od</sub>; they are kept for comparison. Motion data: CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu, created with funding from NSF EIA-0196217.</p>
+      </section>
+
+      <section class="chain" id="chain-sec" aria-live="polite" hidden>
+        <h2>Calculation chain</h2>
+        <dl class="eqs" id="chain"></dl>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+"use strict";
+/* =====================================================================================
+   MODELO MATEMÁTICO (port de src/tesis_de_bachillerato/modelo.py — ecuaciones 1–32)
+   Hombro P_o en el origen · Y vertical · X = dirección de P_ox · frente = −Z
+   ===================================================================================== */
+const EPS = 1e-9, PI = Math.PI, X = [1, 0, 0];
+const EJES = { y: [0, 1, 0], z: [0, 0, 1] };
+const B = { l1: 0.30, l2: 0.27, Po: [0, 0, 0] };
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => Math.hypot(a[0], a[1], a[2]);
+const unit = a => { const n = norm(a); return n > EPS ? mul(a, 1 / n) : [0, 0, 0]; };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const deg = r => r * 180 / PI, rad = d => d * PI / 180;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+/* Ecs. 1 y 21: rotación θ alrededor del eje k */
+function T(th, k) {
+  const [kx, ky, kz] = unit(k), c = Math.cos(th), s = Math.sin(th), v = 1 - c;
+  return [[kx * kx * v + c, kx * ky * v - kz * s, kx * kz * v + ky * s],
+          [ky * kx * v + kz * s, ky * ky * v + c, ky * kz * v - kx * s],
+          [kz * kx * v - ky * s, kz * ky * v + kx * s, kz * kz * v + c]];
+}
+const mv = (M, p) => [dot(M[0], p), dot(M[1], p), dot(M[2], p)];
+const rot = (th, k, p) => mv(T(th, k), p);
+
+/* Mapeo directo, ecs. 2–8 */
+function directa(t) {
+  const [t1, t2, t3, t4] = t;
+  const l1p = rot(t1, X, [0, -B.l1, 0]);                 // ec. 3
+  const eje = cross(X, l1p);                              // P_ox × l1'
+  const l1v = rot(t2, eje, l1p);                          // ec. 2
+  let eje2 = cross(X, l1v); if (norm(eje2) < 1e-9) eje2 = eje;
+  const phi = rot(-PI / 2, eje2, l1v);                    // ec. 5
+  const l2v = rot(t3, l1v, rot(t4, phi, mul(unit(l1v), B.l2)));  // ec. 4
+  const Pc = add(B.Po, l1v);                              // ec. 7
+  return { Pc, Pd: add(Pc, l2v) };                        // ec. 8
+}
+
+/* Mapeo inverso (II-D3): P_c, P_d → θ1..θ4 */
+function inversa(Pc, Pd) {
+  const a = unit(sub(Pc, B.Po)), b = unit(sub(Pd, Pc));
+  const t2 = Math.asin(clamp(-a[0], -1, 1));
+  const t1 = Math.atan2(-a[2], -a[1]);
+  let eje2 = cross(X, a); if (norm(eje2) < 1e-9) eje2 = cross(X, rot(t1, X, [0, -1, 0]));
+  const phi = unit(rot(-PI / 2, eje2, a));
+  const cab = clamp(dot(a, b), -1, 1), t4 = Math.acos(cab);
+  const e1 = cross(phi, a), e2 = cross(a, e1), w = sub(b, mul(a, cab));
+  const t3 = norm(w) > 1e-9 ? Math.atan2(dot(w, e2), dot(w, e1)) : 0;
+  return [t1, t2, t3, t4];
+}
+
+function alcanzable(Pd, margen = 1e-4) {
+  let Pod = sub(Pd, B.Po), d = norm(Pod);
+  if (d < EPS) { Pod = [0, -1, 0]; d = 1; }
+  return add(B.Po, mul(unit(Pod), clamp(d, Math.abs(B.l1 - B.l2) + margen, B.l1 + B.l2 - margen)));
+}
+/* Ec. 18 */
+function ortogonal(P) {
+  if (Math.abs(P[1]) > 1e-6 * Math.max(norm(P), 1)) return unit([1, (P[2] - P[0]) / P[1], -1]);
+  let alt = cross(P, X); if (norm(alt) < 1e-9) alt = cross(P, [0, 1, 0]);
+  return unit(alt);
+}
+/* Ecs. 9–30: anillo de soluciones y punto mínimo P_m */
+function anillo(Pd0, eje) {
+  const Pd = alcanzable(Pd0);
+  const Pod = sub(Pd, B.Po), d = norm(Pod), n = mul(Pod, 1 / d);                 // ec. 11
+  const x = (d * d - B.l2 * B.l2 + B.l1 * B.l1) / (2 * d);                       // ec. 13
+  const Pp = add(B.Po, mul(n, x));                                               // ecs. 15–16
+  const r = Math.sqrt(Math.max(B.l1 * B.l1 - x * x, 0));                         // ec. 17
+  const u = ortogonal(Pod);                                                      // ec. 18
+  const PcAux = add(Pp, mul(u, r));                                              // ec. 19
+  const e = EJES[eje], p = sub(PcAux, B.Po);
+  const C1 = dot(e, n) * dot(n, p), C2 = dot(e, cross(n, p)), C3 = dot(e, p);    // ec. 24
+  let th = 0, singular = false;
+  if (Math.abs(C1 - C3) < 1e-12 && Math.abs(C2) < 1e-12) singular = true;
+  else {
+    th = Math.abs(C1 - C3) > 1e-15 ? Math.atan(-C2 / (C1 - C3)) : Math.sign(-C2) * PI / 2;  // ec. 28
+    const d2 = -C2 * Math.sin(th) + C1 * Math.cos(th) - C3 * Math.cos(th);                    // ec. 26
+    if (d2 < 0) th += PI;                                                                     // ec. 29
+  }
+  const Pm = add(B.Po, rot(th, Pod, p));                                         // ec. 30
+  return { Pd, Pod, d, n, x, Pp, r, u, PcAux, C: [C1, C2, C3], th2: th, Pm, singular };
+}
+const puntoAnillo = (a, th) => add(B.Po, rot(th, a.Pod, sub(a.PcAux, B.Po)));   // ec. 20
+/* Ec. 31 */
+function angvec(va, vb, vc) {
+  const na = norm(va), nb = norm(vb);
+  if (na < EPS || nb < EPS) return 0;
+  const ang = Math.acos(clamp(dot(va, vb) / (na * nb), -1, 1));
+  return dot(cross(va, vb), vc) >= 0 ? ang : -ang;
+}
+const reducir = (Pc, Pd, eje) => { const a = anillo(Pd, eje); return angvec(sub(a.Pm, a.Pp), sub(Pc, a.Pp), a.Pod); };
+const expandir = (a, t0) => add(B.Po, rot(t0, a.Pod, sub(a.Pm, B.Po)));          // ec. 32
+
+/* ===================== Demostraciones (datos de experto) ===================== */
+const RANGOS = [[-30, 150], [-80, 10], [-40, 90], [5, 140]].map(r => r.map(rad));
+const enRango = (t, h = 1e-6) => t.every((v, i) => v >= RANGOS[i][0] - h && v <= RANGOS[i][1] + h);
+function costoHumano(Pc) {
+  const r = mul(sub(Pc, B.Po), 1 / B.l1);
+  return r[1] + 0.6 * Math.max(0, -r[0]);
+}
+function codoHumano(Pd) {
+  const a = anillo(Pd, "y"), cand = [];
+  for (let i = 0; i < 144; i++) { const p = puntoAnillo(a, 2 * PI * i / 144); cand.push([costoHumano(p), p]); }
+  cand.sort((p, q) => p[0] - q[0]);
+  for (const [, p] of cand) if (enRango(inversa(p, a.Pd))) return p;
+  return null;
+}
+function mulberry32(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss(rng) { let u = 0; while (u === 0) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * PI * rng()); }
+function generar(n, rng, ruidoGrados) {
+  const datos = [];
+  let guard = 0;
+  while (datos.length < n && guard++ < n * 20) {
+    const t = RANGOS.map(([a, b]) => a + (b - a) * rng());
+    const { Pd } = directa(t);
+    let Pc = codoHumano(Pd); if (!Pc) continue;
+    const a = anillo(Pd, "y");
+    Pc = add(B.Po, rot(rad(gauss(rng) * ruidoGrados), a.Pod, sub(Pc, B.Po)));
+    const th = inversa(Pc, a.Pd);
+    if (enRango(th)) datos.push(th);
+  }
+  return datos;
+}
+
+/* ===================== NL-IA: MLP con retropropagación (Adam) ===================== */
+class MLP {
+  constructor(capas, rng) {
+    this.c = capas; this.W = []; this.B = []; this.m = []; this.v = []; this.t = 0;
+    for (let i = 0; i < capas.length - 1; i++) {
+      const a = capas[i], b = capas[i + 1], W = new Float64Array(a * b);
+      for (let j = 0; j < W.length; j++) W[j] = gauss(rng) * Math.sqrt(1 / a);
+      this.W.push(W); this.B.push(new Float64Array(b));
+    }
+    for (const p of [...this.W, ...this.B]) { this.m.push(new Float64Array(p.length)); this.v.push(new Float64Array(p.length)); }
+  }
+  forward(x) {
+    const acts = [Float64Array.from(x)], L = this.W.length;
+    for (let i = 0; i < L; i++) {
+      const a = this.c[i], b = this.c[i + 1], inp = acts[i], W = this.W[i], out = new Float64Array(b);
+      for (let j = 0; j < b; j++) { let s = this.B[i][j]; for (let k = 0; k < a; k++) s += inp[k] * W[k * b + j]; out[j] = i === L - 1 ? s : Math.tanh(s); }
+      acts.push(out);
+    }
+    return acts;
+  }
+  predecir(x) { return this.forward(x)[this.W.length][0]; }
+  paso(Xb, yb, lr) {
+    const L = this.W.length, gW = this.W.map(w => new Float64Array(w.length)), gB = this.B.map(b => new Float64Array(b.length));
+    let loss = 0; const n = yb.length;
+    for (let s = 0; s < n; s++) {
+      const acts = this.forward(Xb[s]), err = acts[L][0] - yb[s];
+      loss += err * err;
+      let delta = new Float64Array([2 * err / n]);
+      for (let i = L - 1; i >= 0; i--) {
+        const a = this.c[i], b = this.c[i + 1], inp = acts[i];
+        for (let k = 0; k < a; k++) for (let j = 0; j < b; j++) gW[i][k * b + j] += inp[k] * delta[j];
+        for (let j = 0; j < b; j++) gB[i][j] += delta[j];
+        if (i > 0) {
+          const nd = new Float64Array(a);
+          for (let k = 0; k < a; k++) { let s2 = 0; for (let j = 0; j < b; j++) s2 += this.W[i][k * b + j] * delta[j]; nd[k] = s2 * (1 - inp[k] * inp[k]); }
+          delta = nd;
+        }
+      }
+    }
+    this.t++;
+    const b1 = 0.9, b2 = 0.999, params = [...this.W, ...this.B], grads = [...gW, ...gB];
+    for (let q = 0; q < params.length; q++) {
+      const p = params[q], g = grads[q], m = this.m[q], v = this.v[q];
+      for (let j = 0; j < p.length; j++) {
+        m[j] = b1 * m[j] + (1 - b1) * g[j]; v[j] = b2 * v[j] + (1 - b2) * g[j] * g[j];
+        p[j] -= lr * (m[j] / (1 - b1 ** this.t)) / (Math.sqrt(v[j] / (1 - b2 ** this.t)) + 1e-8);
+      }
+    }
+    return loss / n;
+  }
+}
+const ESCALA = B.l1 + B.l2;
+const entradaRed = Pd => mul(sub(Pd, B.Po), 1 / ESCALA);
+
+/* IK numérica tradicional (línea base «original»): mínimos cuadrados amortiguados */
+function ikNumerica(Pd, inicio = [0, 0, 0, rad(10)], iters = 150, lam = 0.05) {
+  let th = inicio.slice();
+  for (let it = 0; it < iters; it++) {
+    const p = directa(th).Pd, e = sub(Pd, p);
+    if (norm(e) < 1e-6) break;
+    const J = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    for (let j = 0; j < 4; j++) { const t2 = th.slice(); t2[j] += 1e-6; const q = directa(t2).Pd; for (let r = 0; r < 3; r++) J[r][j] = (q[r] - p[r]) / 1e-6; }
+    const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { let s = 0; for (let j = 0; j < 4; j++) s += J[r][j] * J[c][j]; A[r][c] = s + (r === c ? lam * lam : 0); }
+    const y = resolver3(A, e);
+    for (let j = 0; j < 4; j++) th[j] += J[0][j] * y[0] + J[1][j] * y[1] + J[2][j] * y[2];
+  }
+  return th;
+}
+function resolver3(A, b) {
+  const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(A);
+  return [0, 1, 2].map(c => det(A.map((row, r) => row.map((v, k) => k === c ? b[r] : v))) / D);
+}
+
+
+/* ===================== Estado ===================== */
+const st = {
+  modo: "comp", eje: "y", objetivo: [-0.05, -0.2, -0.36], obs: [rad(55), rad(-25), rad(20), rad(70)],
+  red: null, demos: null, fuente: "", entrenando: false, metricas: null, hist: [], tray: false, trayT: 0,
+  accion: 0, compT: 0, play: true, vel: 1, ikPrev: null, acc: null,
+  cmu: null, cmuRedes: null, cmuRef: null, fuenteDatos: "cmu",
+};
+
+/* ===================== Escena 3D ===================== */
+const viewport = document.getElementById("viewport"), canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(36, 1, 0.01, 30);
+const controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true;
+const VISTAS = {
+  comp: { pos: [1.35, 0.15, -3.65], target: [0, -0.45, 0] },
+  analisis: { pos: [1.45, 0.2, -1.15], target: [-0.05, -0.25, -0.12] },
+};
+scene.add(new THREE.HemisphereLight(0xffffff, 0x7d8a99, 0.7));
+const sol = new THREE.DirectionalLight(0xffffff, 0.85); sol.position.set(-1.2, 2.5, -2); scene.add(sol);
+const relleno = new THREE.DirectionalLight(0xffffff, 0.3); relleno.position.set(1.5, 0.5, 1.5); scene.add(relleno);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const col = n => new THREE.Color(css(n) || "#888");
+const v3 = p => new THREE.Vector3(p[0], p[1], p[2]);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.2, ...o });
+const SUELO = -1.307;
+
+let grid = null;
+const disco = new THREE.Mesh(new THREE.CircleGeometry(3.2, 64), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.35 }));
+disco.rotation.x = -PI / 2; disco.position.y = SUELO - 0.002; scene.add(disco);
+function aplicarTema() {
+  scene.background = col("--viewport");
+  disco.material.color = col("--soft");
+  if (grid) scene.remove(grid);
+  grid = new THREE.GridHelper(6, 30, col("--grid"), col("--grid"));
+  grid.position.y = SUELO; scene.add(grid);
+}
+aplicarTema();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", aplicarTema);
+new MutationObserver(aplicarTema).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+
+/* Une un cilindro entre dos puntos (coordenadas del padre) */
+function unir(mesh, a, b) {
+  const A = v3(a), Bv = v3(b), d = new THREE.Vector3().subVectors(Bv, A), L = d.length();
+  mesh.visible = L > 1e-6; if (!mesh.visible) return;
+  mesh.position.copy(A).addScaledVector(d, 0.5); mesh.scale.set(1, L, 1);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+}
+
+/* ===================== Modern humanoid robot ===================== */
+const S = 0.2;                         // half shoulder width (m)
+const HOMBRO = { R: [S, 0, 0], L: [-S, 0, 0] };
+const ROJO = new THREE.Color(0xff3b30);
+const Z3 = new THREE.Vector3(0, 0, 1), Y3 = new THREE.Vector3(0, 1, 0);
+function crearRobot(o) {
+  const g = new THREE.Group();
+  const shell = new THREE.MeshStandardMaterial({ color: o.shell ?? 0xf3f5f8, roughness: 0.26, metalness: 0.06 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1b2026, roughness: 0.48, metalness: 0.5 });
+  const visor = new THREE.MeshStandardMaterial({ color: 0x06080b, roughness: 0.06, metalness: 0.75 });
+  const glowC = new THREE.Color(o.acento);
+  const glow = () => new THREE.MeshStandardMaterial({ color: glowC, emissive: glowC, emissiveIntensity: 0.65, roughness: 0.4 });
+  const put = (mesh, pos, parent = g) => { mesh.position.set(...pos); parent.add(mesh); return mesh; };
+  const lathe = pts => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 56);
+  const sph = (r, m) => new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), m);
+  const cylG = (rt, rb, h) => new THREE.CylinderGeometry(rt, rb, h, 28);
+  // torso: smooth tapered shell
+  put(new THREE.Mesh(lathe([[0, -0.405], [0.098, -0.405], [0.112, -0.34], [0.138, -0.23], [0.163, -0.11], [0.172, -0.035], [0.148, 0.03], [0.08, 0.068], [0, 0.074]]), shell), [0, 0, 0]).scale.set(1, 1, 0.62);
+  put(new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.13, 0.004), glow()), [0, -0.15, -0.1]);
+  put(new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.004, 10, 40), glow()), [0, -0.06, -0.103]);
+  put(new THREE.Mesh(cylG(0.084, 0.09, 0.075), dark), [0, -0.44, 0]);
+  put(new THREE.Mesh(lathe([[0, -0.47], [0.095, -0.47], [0.13, -0.5], [0.136, -0.56], [0.1, -0.605], [0, -0.605]]), shell), [0, 0, 0]).scale.set(1, 1, 0.7);
+  // neck and head
+  put(new THREE.Mesh(cylG(0.033, 0.04, 0.08), dark), [0, 0.09, 0]);
+  put(sph(1, shell), [0, 0.205, 0]).scale.set(0.098, 0.118, 0.106);
+  put(sph(1, visor), [0, 0.208, -0.024]).scale.set(0.088, 0.068, 0.088);
+  put(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.009, 0.004), glow()), [0, 0.213, -0.111]);
+  for (const sx of [-1, 1]) put(new THREE.Mesh(cylG(0.028, 0.028, 0.02), dark), [sx * 0.098, 0.205, 0]).rotation.z = PI / 2;
+  // legs: hip → knee pivots (animated when running)
+  const piernas = {};
+  for (const [lado, sx] of [["R", 1], ["L", -1]]) {
+    const hip = new THREE.Group(); hip.position.set(0.082 * sx, -0.6, 0); g.add(hip);
+    put(sph(0.05, dark), [0, 0, 0], hip);
+    put(new THREE.Mesh(cylG(0.062, 0.049, 0.3), shell), [0, -0.165, 0], hip);
+    const knee = new THREE.Group(); knee.position.set(0, -0.33, 0); hip.add(knee);
+    put(sph(0.044, dark), [0, 0, 0], knee);
+    put(sph(1, shell), [0, 0.005, -0.03], knee).scale.set(0.04, 0.045, 0.025);
+    put(new THREE.Mesh(cylG(0.048, 0.036, 0.28), shell), [0, -0.155, 0], knee);
+    const ankle = new THREE.Group(); ankle.position.set(0, -0.31, 0); knee.add(ankle);
+    put(sph(0.031, dark), [0, 0, 0], ankle);
+    put(new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.042, 0.19), shell), [0, -0.035, -0.035], ankle);
+    put(new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.012, 0.192), dark), [0, -0.061, -0.035], ankle);
+    put(new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.1, 0.004), glow()), [0, -0.12, -0.044], knee);
+    piernas[lado] = { hip, knee, ankle };
+  }
+  // arms
+  function crearBrazo(lado) {
+    const sx = lado === "R" ? 1 : -1;
+    put(sph(0.047, dark), HOMBRO[lado]);
+    put(sph(1, shell), [sx * (S - 0.005), 0.018, 0]).scale.set(0.068, 0.058, 0.068);
+    const gH = glow(), gC = glow();
+    const ringH = put(new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.0045, 10, 48), gH), [sx * (S + 0.012), 0, 0]);
+    ringH.rotation.y = PI / 2;
+    const sup = new THREE.Mesh(cylG(0.034, 0.041, 1), shell); g.add(sup);
+    const codo = sph(0.036, dark); g.add(codo);
+    const ringC = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.0042, 10, 48), gC); g.add(ringC);
+    const inf = new THREE.Mesh(cylG(0.027, 0.032, 1), shell); g.add(inf);
+    const mano = new THREE.Group(); g.add(mano);
+    put(sph(0.024, dark), [0, 0, 0], mano);
+    put(new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.06, 0.022), shell), [0, 0.048, 0], mano);
+    for (let k = 0; k < 4; k++) put(new THREE.Mesh(cylG(0.0055, 0.0065, 0.042), dark), [-0.018 + k * 0.012, 0.098, -0.002], mano).rotation.x = -0.25;
+    put(new THREE.Mesh(cylG(0.006, 0.007, 0.034), dark), [0.03 * sx, 0.04, -0.008], mano).rotation.z = -0.7 * sx;
+    const base = gH.color.clone();
+    const pinta = (m, mal) => { m.color.copy(mal ? ROJO : base); m.emissive.copy(mal ? ROJO : base); m.emissiveIntensity = mal ? 1.1 : 0.65; };
+    return {
+      set(Pc, Pd, fuera) {
+        unir(sup, HOMBRO[lado], Pc); unir(inf, Pc, Pd);
+        codo.position.copy(v3(Pc)); ringC.position.copy(v3(Pc)); mano.position.copy(v3(Pd));
+        let n = cross(sub(Pc, HOMBRO[lado]), sub(Pd, Pc)); n = norm(n) > 1e-6 ? unit(n) : [1, 0, 0];
+        ringC.quaternion.setFromUnitVectors(Z3, v3(n));
+        mano.quaternion.setFromUnitVectors(Y3, v3(sub(Pd, Pc)).normalize());
+        pinta(gH, fuera && (fuera[0] || fuera[1] || fuera[2])); pinta(gC, fuera && fuera[3]);
+      },
+    };
+  }
+  const brazos = { R: crearBrazo("R"), L: crearBrazo("L") };
+  scene.add(g);
+  return { g, brazos, piernas, y0: 0 };
+}
+function posarPiernas(r, legs, bob) {
+  for (const lado of ["R", "L"]) {
+    const [h, k] = legs ? legs[lado] : [0, 0];
+    r.piernas[lado].hip.rotation.x = h; r.piernas[lado].knee.rotation.x = k; r.piernas[lado].ankle.rotation.x = -(h + k) * 0.6;
+  }
+  r.g.position.y = r.y0 + (bob || 0);
+}
+
+/* Right-arm model ↔ each robot arm (the left one is mirrored on X) */
+function aModelo(lado, P) { const v = sub(P, HOMBRO[lado]); if (lado === "L") v[0] = -v[0]; return v; }
+function deModelo(lado, v) { const w = v.slice(); if (lado === "L") w[0] = -w[0]; return add(w, HOMBRO[lado]); }
+function predecirT0(Pd) { return st.red ? st.red.predecir(entradaRed(Pd)) * PI : 0; }
+function solTesis(PdM) { const a = anillo(PdM, st.eje), Pc = expandir(a, predecirT0(a.Pd)); return { Pc, Pd: a.Pd, th: inversa(Pc, a.Pd) }; }
+const NEUTRO = [0, 0, 0, rad(10)];
+function solNumerica(PdM, prev) {
+  const th = ikNumerica(alcanzable(PdM), prev || NEUTRO, 60), r = directa(th);
+  return { Pc: r.Pc, Pd: r.Pd, th: inversa(r.Pc, r.Pd), raw: th };
+}
+const fueraDeRango = th => th.map((v, i) => v < RANGOS[i][0] - 1e-6 || v > RANGOS[i][1] + 1e-6);
+
+/* ===================== Comparison layer ===================== */
+const capaC = new THREE.Group(); scene.add(capaC);
+const robotSin = crearRobot({ acento: 0x4aa3ff }); robotSin.g.position.set(0.72, 0, 0); capaC.add(robotSin.g);
+const robotCon = crearRobot({ acento: 0xff7a1a }); robotCon.g.position.set(-0.72, 0, 0); capaC.add(robotCon.g);
+
+/* Actions: hand targets in the robot frame (origin between the shoulders, front −Z) */
+const M = p => [-p[0], p[1], p[2]];
+const RR = [0.25, -0.5, -0.08];
+const sim = ks => ks.map(r => [r, M(r)]);
+const solo = ks => ks.map(r => [r, M(RR)]);
+/* Running: the hands follow a human arm swing defined in joint space (shoulder −28°…+20°,
+   elbow 85° ± 12°), so the targets are poses a runner actually reaches; legs are animated too. */
+function correr(t, dur) {
+  const w = 2 * PI * t / dur, s = Math.sin(w);
+  const mano = sg => directa([rad(-4 + 24 * sg * s), rad(-10), 0, rad(85 + 12 * sg * s)]).Pd;
+  return {
+    R: deModelo("R", mano(1)), L: deModelo("L", mano(-1)),
+    legs: { R: [-rad(30) * s, -rad(12 + 48 * Math.max(0, s))], L: [rad(30) * s, -rad(12 + 48 * Math.max(0, -s))] },
+    bob: 0.028 * Math.abs(Math.cos(w)),
+  };
+}
+/* Periodic two-hand motions defined as functions of time */
+const fn = f => (t, dur) => { const w = 2 * PI * t / dur; return f(w); };
+const volante = fn(w => { const c = [0, -0.12, -0.38], r = 0.16, f = 0.9 * Math.sin(w);
+  return { R: [c[0] + r * Math.cos(f), c[1] + r * Math.sin(f), c[2]], L: [c[0] - r * Math.cos(f), c[1] - r * Math.sin(f), c[2]] }; });
+const teclado = fn(w => ({ R: [0.14 + 0.03 * Math.sin(3 * w), -0.33, -0.3 + 0.02 * Math.cos(5 * w)],
+  L: M([0.14 + 0.03 * Math.sin(3 * w + 1.7), -0.33, -0.3 + 0.02 * Math.cos(5 * w + 0.9)]) }));
+const malabares = fn(w => ({ R: [0.18 + 0.06 * Math.cos(w), -0.17 + 0.09 * Math.sin(w), -0.34],
+  L: M([0.18 + 0.06 * Math.cos(w + PI), -0.17 + 0.09 * Math.sin(w + PI), -0.34]) }));
+const ACCIONES = [
+  ["Conduct an orchestra", 2.4, [[[0.26, 0.12, -0.4], M([0.3, 0.05, -0.38])], [[0.25, -0.1, -0.42], M([0.3, -0.02, -0.38])], [[0.08, -0.02, -0.42], M([0.3, 0.03, -0.38])], [[0.42, 0.0, -0.38], M([0.3, 0.06, -0.38])]]],
+  ["Clap", 2.0, sim([[0.25, -0.16, -0.36], [0.045, -0.2, -0.37]])],
+  ["Steer a wheel", 3.0, volante],
+  ["Lift a box", 5.5, sim([RR, [0.16, -0.46, -0.3], [0.16, -0.46, -0.3], [0.16, -0.08, -0.32], [0.16, -0.08, -0.32], [0.16, -0.46, -0.3]])],
+  ["Row a boat", 2.6, sim([[0.18, -0.2, -0.5], [0.2, -0.22, -0.12]])],
+  ["Swim (breaststroke)", 2.8, sim([[0.06, 0.0, -0.5], [0.4, 0.0, -0.3], [0.12, -0.12, -0.2]])],
+  ["Play the drums", 0.9, [[[0.22, -0.15, -0.3], M([0.22, -0.32, -0.36])], [[0.22, -0.32, -0.36], M([0.22, -0.15, -0.3])]]],
+  ["Type on a keyboard", 2.0, teclado],
+  ["Jumping jacks", 1.6, sim([[0.48, -0.32, -0.05], [0.38, 0.4, -0.05]])],
+  ["Pull a rope", 1.8, [[[0.06, -0.05, -0.5], M([0.1, -0.18, -0.15])], [[0.1, -0.18, -0.15], M([0.06, -0.05, -0.5])]]],
+  ["Juggle", 1.2, malabares],
+  ["Raise both hands", 3.4, sim([RR, [0.46, -0.12, -0.16], [0.33, 0.3, -0.12], [0.33, 0.3, -0.12], [0.46, -0.12, -0.16]])],
+  ["Celebrate", 2.6, sim([[0.3, 0.48, -0.06], [0.42, 0.38, -0.14]])],
+  ["Push", 2.6, sim([[0.16, -0.02, -0.24], [0.16, -0.02, -0.5]])],
+  ["Hug", 3.2, sim([[0.5, -0.05, -0.22], [0.06, -0.06, -0.38]])],
+  ["Box", 1.5, [[[0.1, 0.05, -0.52], M([0.13, 0.03, -0.2])], [[0.13, 0.03, -0.2], M([0.1, 0.05, -0.52])]]],
+  ["Run", 0.9, correr],
+  ["Wave", 3.2, solo([RR, [0.42, 0.24, -0.12], [0.28, 0.27, -0.15], [0.42, 0.24, -0.12], [0.28, 0.27, -0.15], [0.42, 0.24, -0.12]])],
+  ["Scratch head", 2.6, solo([[0.14, 0.25, -0.07], [0.11, 0.28, -0.03]])],
+  ["Phone call", 4.5, solo([RR, [0.21, 0.15, -0.15], [0.21, 0.15, -0.15], [0.21, 0.15, -0.15]])],
+  ["Write on a whiteboard", 4.2, solo([[0.12, 0.12, -0.46], [0.36, 0.12, -0.44], [0.12, 0.02, -0.46], [0.36, 0.02, -0.44], [0.12, -0.08, -0.46], [0.36, -0.08, -0.44]])],
+  ["Point far away", 3.4, solo([RR, [0.55, 0.08, -0.33], [0.5, 0.12, -0.38], [0.55, 0.08, -0.33]])],
+].map(([nombre, dur, keys]) => ({ nombre, dur, keys }));
+
+function manos(acc, t) {
+  if (typeof acc.keys === "function") return acc.keys(t, acc.dur);
+  const k = acc.keys, n = k.length, u = ((t / acc.dur) % 1 + 1) % 1 * n, i = Math.floor(u) % n, j = (i + 1) % n;
+  const f = (1 - Math.cos(PI * (u - Math.floor(u)))) / 2;
+  const mix = (a, b) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  return { R: mix(k[i][0], k[j][0]), L: mix(k[i][1], k[j][1]) };
+}
+function nuevaAccion(i) {
+  st.accion = i; st.compT = 0; st.ikPrev = { R: null, L: null };
+  st.acc = { n: 0, sin: { codo: 0, fuera: 0, mano: 0 }, con: { codo: 0, fuera: 0, mano: 0 } };
+  document.querySelectorAll("#acciones button").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+  $("accion-titulo").textContent = ACCIONES[i].nombre;
+}
+function pasoComparacion() {
+  const h = manos(ACCIONES[st.accion], st.compT), a = st.acc;
+  for (const r of [robotSin, robotCon]) posarPiernas(r, h.legs, h.bob);
+  let fs = false, fc = false;
+  for (const lado of ["R", "L"]) {
+    const PdM = aModelo(lado, h[lado]);
+    const ref = codoReferencia(alcanzable(PdM));
+    const sn = solNumerica(PdM, st.ikPrev[lado]); st.ikPrev[lado] = sn.raw;
+    const sc = solTesis(PdM);
+    const fS = fueraDeRango(sn.th), fC = fueraDeRango(sc.th);
+    robotSin.brazos[lado].set(deModelo(lado, sn.Pc), deModelo(lado, sn.Pd), fS);
+    robotCon.brazos[lado].set(deModelo(lado, sc.Pc), deModelo(lado, sc.Pd), fC);
+    fs = fs || fS.some(Boolean); fc = fc || fC.some(Boolean);
+    if (ref) { a.sin.codo += norm(sub(sn.Pc, ref)) / 2; a.con.codo += norm(sub(sc.Pc, ref)) / 2; }
+    a.sin.mano = Math.max(a.sin.mano, norm(sub(sn.Pd, alcanzable(PdM))));
+    a.con.mano = Math.max(a.con.mano, norm(sub(sc.Pd, alcanzable(PdM))));
+  }
+  a.n++; a.sin.fuera += fs; a.con.fuera += fc;
+}
+let ultimaTabla = 0;
+function tablaComparacion(force) {
+  const now = performance.now(); if (!force && now - ultimaTabla < 250) return; ultimaTabla = now;
+  const a = st.acc; if (!a || !a.n) { $("comp-metricas").innerHTML = ""; return; }
+  const c = v => (100 * v / a.n).toFixed(1);
+  const fila = (nom, s, k, fmt, menor = true) => {
+    const ws = menor ? s < k - 1e-9 : s > k, wk = menor ? k < s - 1e-9 : k > s;
+    return `<tr><td>${nom}</td><td class="${ws ? "win" : ""}">${fmt(s)}</td><td class="${wk ? "win" : ""}">${fmt(k)}</td></tr>`;
+  };
+  $("comp-metricas").innerHTML = `<thead><tr><th>${ACCIONES[st.accion].nombre}</th><th class="sin">Without proposal</th><th class="con">With proposal</th></tr></thead><tbody>
+    ${fila("Elbow vs. human reference", 100 * a.sin.codo / a.n, 100 * a.con.codo / a.n, v => v.toFixed(1) + " cm")}
+    ${fila("Time with joints out of range", 100 * a.sin.fuera / a.n, 100 * a.con.fuera / a.n, v => v.toFixed(0) + " %")}
+    ${fila("Max. hand error", a.sin.mano * 1000, a.con.mano * 1000, v => v.toFixed(2) + " mm")}</tbody>`;
+}
+
+/* ===================== Capa de análisis (un robot, brazo derecho en P_o) ===================== */
+const capaA = new THREE.Group(); scene.add(capaA);
+const robotA = crearRobot({ acento: 0xff7a1a });
+robotA.g.position.set(-S, 0, 0); capaA.add(robotA.g);
+const ghostM = mat(0x9aa4b0, { transparent: true, opacity: 0.4, depthWrite: false });
+function cil(r, m) { const g = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 20), m); capaA.add(g); return g; }
+function esfera(r, m) { const g = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m); capaA.add(g); return g; }
+const ghost = { s1: cil(0.034, ghostM), s2: cil(0.028, ghostM), jc: esfera(0.04, ghostM), jd: esfera(0.03, ghostM) };
+function ponerGhost(Pc, Pd, v) {
+  for (const k in ghost) ghost[k].visible = v; if (!v) return;
+  unir(ghost.s1, B.Po, Pc); unir(ghost.s2, Pc, Pd); ghost.jc.position.copy(v3(Pc)); ghost.jd.position.copy(v3(Pd));
+}
+function linea(color, n = 2, dashed = false) {
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  const m = dashed ? new THREE.LineDashedMaterial({ color, dashSize: 0.02, gapSize: 0.014 }) : new THREE.LineBasicMaterial({ color });
+  const l = new THREE.Line(g, m); capaA.add(l); return l;
+}
+function setLinea(l, pts) {
+  const a = l.geometry.attributes.position;
+  pts.forEach((p, i) => a.setXYZ(i, p[0], p[1], p[2])); a.needsUpdate = true;
+  l.geometry.computeBoundingSphere(); if (l.material.isLineDashedMaterial) l.computeLineDistances();
+}
+const ANILLO_N = 160;
+const lAnillo = linea(col("--ring"), ANILLO_N + 1);
+const lPod = linea(col("--pivot"), 2, true), lPpm = linea(col("--pm")), lPpc = linea(col("--ppc")), lArco = linea(col("--accent"), 25);
+const sPp = esfera(0.013, mat(col("--pivot"))), sPm = esfera(0.017, mat(col("--pm"))), sAux = esfera(0.009, mat(col("--ring")));
+const esf1 = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat(col("--l1"), { transparent: true, opacity: 0.07, depthWrite: false }));
+const esf2 = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat(col("--l2"), { transparent: true, opacity: 0.07, depthWrite: false }));
+capaA.add(esf1, esf2);
+const sReq = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 10), new THREE.MeshBasicMaterial({ color: col("--accent"), wireframe: true })); capaA.add(sReq);
+const geomObjs = [lAnillo, lPod, lPpm, lPpc, lArco, sPp, sPm, sAux];
+
+/* Etiquetas HTML proyectadas */
+const etiquetas = {};
+function crearEtiqueta(k, html, color, big) {
+  const el = document.createElement("span"); el.className = "lbl" + (big ? " big" : ""); el.innerHTML = html; el.style.color = `var(${color})`;
+  document.getElementById("labels").appendChild(el); etiquetas[k] = { el, p: [0, 0, 0], on: true };
+}
+for (const [k, t, c] of [["Po", "P<sub>o</sub>", "--fg"], ["Pp", "P<sub>p</sub>", "--pivot"], ["Pm", "P<sub>m</sub>", "--pm"], ["Pc", "P<sub>c</sub>", "--joint"], ["Pd", "P<sub>d</sub>", "--accent"]]) crearEtiqueta(k, t, c);
+crearEtiqueta("sin", "Without proposal<small>traditional numerical IK</small>", "--sin", true);
+crearEtiqueta("con", "With proposal<small>imitation + NL-IA</small>", "--accent", true);
+function etiquetar(k, p, on = true) { etiquetas[k].p = p; etiquetas[k].on = on; }
+function proyectarEtiquetas() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  for (const k in etiquetas) {
+    const e = etiquetas[k], v = v3(e.p).project(camera);
+    const vis = e.on && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+    e.el.hidden = !vis;
+    if (vis) { e.el.style.left = ((v.x + 1) / 2 * w) + "px"; e.el.style.top = ((1 - v.y) / 2 * h) + "px"; }
+  }
+}
+function ponerVista(nombre) {
+  const v = VISTAS[nombre];
+  let pos = v.pos.slice();
+  if (nombre === "comp" && camera.aspect < 1.45) pos = mul(pos, Math.min(1.45 / camera.aspect, 2.4));
+  camera.position.set(...pos); controls.target.set(...v.target); controls.update();
+}
+function redimensionar() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(redimensionar).observe(viewport); redimensionar();
+
+/* ===================== UI ===================== */
+const $ = id => document.getElementById(id);
+const f3 = p => `(${p.map(v => (v >= 0 ? " " : "") + v.toFixed(3)).join(", ")})`;
+const fd = r => `${deg(r).toFixed(1)}°`;
+
+ACCIONES.forEach((a, i) => {
+  const b = document.createElement("button"); b.className = "b"; b.innerHTML = `<i>${String(i + 1).padStart(2, "0")}</i>${a.nombre}`;
+  b.addEventListener("click", () => { nuevaAccion(i); st.play = true; syncPlay(); });
+  $("acciones").appendChild(b);
+});
+function syncPlay() { $("play").textContent = st.play ? "Pause" : "Play"; $("play").setAttribute("aria-pressed", String(st.play)); }
+$("play").addEventListener("click", () => { st.play = !st.play; syncPlay(); });
+$("reiniciar").addEventListener("click", () => nuevaAccion(st.accion));
+$("vel").addEventListener("input", e => { st.vel = +e.target.value; $("vel-o").textContent = st.vel + "×"; });
+$("vel-o").textContent = "1×";
+
+function montarSliderPd() {
+  ["pdx", "pdy", "pdz"].forEach((id, i) => {
+    const el = $(id); el.value = st.objetivo[i];
+    el.addEventListener("input", () => { st.objetivo[i] = +el.value; pararTray(); actualizar(); });
+  });
+}
+const PRESETS = [
+  ["Object in front", [-0.05, -0.2, -0.36]], ["Running arm", [0.03, -0.27, -0.14]],
+  ["Reach up", [0.08, 0.32, -0.28]], ["Touch the chest", [-0.17, -0.12, -0.12]], ["Extend sideways", [0.48, -0.05, -0.12]],
+];
+PRESETS.forEach(([nom, p]) => {
+  const b = document.createElement("button"); b.className = "b"; b.textContent = nom;
+  b.addEventListener("click", () => { pararTray(); st.objetivo = p.slice(); sincronizarPd(); actualizar(); });
+  $("presets").appendChild(b);
+});
+function sincronizarPd() { ["pdx", "pdy", "pdz"].forEach((id, i) => { $(id).value = st.objetivo[i]; }); }
+function pararTray() { st.tray = false; $("tray").setAttribute("aria-pressed", "false"); }
+$("tray").addEventListener("click", () => { st.tray = !st.tray; $("tray").setAttribute("aria-pressed", String(st.tray)); });
+
+const NOMBRES = ["θ′1 shoulder flexion", "θ′2 abduction/adduction", "θ′3 humeral rotation", "θ′4 elbow flexion"];
+NOMBRES.forEach((nom, i) => {
+  const row = document.createElement("div"); row.className = "sl";
+  row.innerHTML = `<label for="obs${i}">θ′${i + 1}</label><input type="range" id="obs${i}" min="${deg(RANGOS[i][0])}" max="${deg(RANGOS[i][1])}" step="0.5" value="${deg(st.obs[i])}" aria-label="${nom}"><output id="obs${i}-o"></output>`;
+  $("obs-sliders").appendChild(row);
+  row.querySelector("input").addEventListener("input", e => { st.obs[i] = rad(+e.target.value); actualizar(); });
+});
+for (const [id, fmt] of [["n-demos", v => v], ["epocas", v => v], ["ruido", v => v + "°"]]) {
+  const el = $(id), o = $(id + "-o"); const f = () => { o.textContent = fmt(el.value); }; el.addEventListener("input", f); f();
+}
+
+function cambiarModo(m) {
+  const antes = st.modo === "comp" ? "comp" : "analisis", despues = m === "comp" ? "comp" : "analisis";
+  st.modo = m;
+  if (antes !== despues) ponerVista(despues);
+  if (m !== "imit") pararTray();
+  capaC.visible = m === "comp"; capaA.visible = m !== "comp";
+  $("opts-analisis").hidden = m === "comp"; $("chain-sec").hidden = m === "comp"; $("accion-titulo").hidden = m !== "comp";
+  actualizar();
+}
+const TABS = [["t-comp", "p-comp", "comp"], ["t-imit", "p-imit", "imit"], ["t-obs", "p-obs", "obs"], ["t-ent", "p-ent", "ent"]];
+TABS.forEach(([t, p, m]) => $(t).addEventListener("click", () => {
+  TABS.forEach(([t2, p2]) => { $(t2).setAttribute("aria-selected", String(t2 === t)); $(p2).hidden = p2 !== p; });
+  if (m !== "ent") cambiarModo(m);
+}));
+for (const e of ["y", "z"]) $("eje-" + e).addEventListener("click", () => {
+  if (st.eje === e || st.entrenando) return;
+  st.eje = e; $("eje-y").setAttribute("aria-pressed", String(e === "y")); $("eje-z").setAttribute("aria-pressed", String(e === "z"));
+  if (st.cmuRedes && !st.redPropia) { st.red = st.cmuRedes[e]; mostrarCMU(); nuevaAccion(st.accion); actualizar(); } else entrenar(false);
+});
+for (const id of ["ver-anillo", "ver-esferas", "ver-fantasma"]) $(id).addEventListener("change", actualizar);
+$("entrenar").addEventListener("click", () => {
+  if (st.fuenteDatos === "cmu" && st.cmu) { st.demos = st.cmu.demos; st.fuente = `${st.demos.length} real CMU samples (browser retrain)`; entrenar(false); }
+  else { st.demos = null; st.fuente = ""; entrenar(true); }
+});
+for (const f of ["cmu", "sint"]) $("src-" + f).addEventListener("click", () => {
+  st.fuenteDatos = f; $("src-cmu").setAttribute("aria-pressed", String(f === "cmu")); $("src-sint").setAttribute("aria-pressed", String(f === "sint"));
+});
+$("pose-real").addEventListener("click", () => {
+  if (!st.cmu) return;
+  const i = Math.floor(Math.random() * st.cmu.demos.length);
+  st.obs = st.cmu.demos[i].slice();
+  st.obs.forEach((v, k) => { $("obs" + k).value = deg(v); });
+  $("pose-info").textContent = `Real pose #${i + 1} of ${st.cmu.demos.length} (CMU MoCap). Sliders are clamped to the human range shown; the arm uses the exact captured angles.`;
+  actualizar();
+});
+$("csv").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const filas = (await f.text()).split(/\r?\n/).map(l => l.split(/[,;\t]/).slice(0, 4).map(Number)).filter(r => r.length === 4 && r.every(Number.isFinite));
+  if (filas.length < 20) { $("fuente").innerHTML = `<b>Could not use ${f.name}</b>: it needs at least 20 rows with four numeric angles in degrees.`; return; }
+  st.demos = filas.map(r => r.map(rad)); st.fuente = `${filas.length} samples from ${f.name}`;
+  entrenar(false);
+});
+
+function angulosHTML(th) {
+  return th.map((t, i) => {
+    const ok = t >= RANGOS[i][0] - 1e-6 && t <= RANGOS[i][1] + 1e-6;
+    return `<div class="ang ${ok ? "ok" : "bad"}" title="${ok ? "Within" : "Outside"} the human range ${deg(RANGOS[i][0])}° to ${deg(RANGOS[i][1])}°"><b>θ${i + 1}</b><span>${fd(t)}</span></div>`;
+  }).join("");
+}
+function fila(eq, nombre, valor) { return `<div class="eq"><dt>${eq}</dt><dd><div class="n">${nombre}</div><div class="v">${valor}</div></dd></div>`; }
+
+/* ===================== Actualización ===================== */
+function leyendaHTML(items) { return items.map(([c, t]) => `<span><i class="sw" style="background:${c}"></i>${t}</span>`).join(""); }
+
+function actualizar() {
+  for (const k of ["Po", "Pp", "Pm", "Pc", "Pd"]) etiquetas[k].on = st.modo !== "comp";
+  etiquetar("sin", [0.72, 0.47, 0], st.modo === "comp"); etiquetar("con", [-0.72, 0.47, 0], st.modo === "comp");
+  if (st.modo === "comp") {
+    $("legend").innerHTML = leyendaHTML([["#ff3b30", "joint outside the human range"]]);
+    if (st.acc) pasoComparacion();
+    tablaComparacion(true); estado(); return;
+  }
+  const verG = $("ver-anillo").checked, verE = $("ver-esferas").checked, verF = $("ver-fantasma").checked;
+  let Pc, Pd, a, t0, th, filas = "", fuenteT0, Pghost, leyenda;
+  if (st.modo === "obs") {
+    const r = directa(st.obs); Pc = r.Pc; Pd = r.Pd;
+    a = anillo(Pd, st.eje);
+    t0 = angvec(sub(a.Pm, a.Pp), sub(Pc, a.Pp), a.Pod);
+    th = st.obs;
+    const t0red = predecirT0(Pd);
+    Pghost = [expandir(a, t0red), a.Pd];
+    filas += fila("2–3", "l′1 and l1 (upper arm)", f3(sub(Pc, B.Po)));
+    filas += fila("4–5", "l2 (forearm)", f3(sub(Pd, Pc)));
+    filas += fila("7–8", "Elbow P′c · target P′d", `${f3(Pc)}<br>${f3(Pd)}`);
+    fuenteT0 = ["31", "θ′0 = angvec(P′pm, P′pc, P′od)", `<b>${fd(t0)}</b>${st.red ? ` · NL-IA predicts ${fd(t0red)} (Δ ${deg(Math.abs(wrap(t0red - t0))).toFixed(1)}°)` : ""}`];
+    $("ang-obs").innerHTML = `<div class="ang" style="grid-column: span 2"><b>observed θ′0</b><span>${fd(t0)}</span></div><div class="ang" style="grid-column: span 2"><b>NL-IA θ0</b><span>${st.red ? fd(t0red) : "not trained"}</span></div>`;
+    st.obs.forEach((v, i) => { $("obs" + i + "-o").textContent = fd(v); });
+    leyenda = "NL-IA replica";
+  } else {
+    a = anillo(st.objetivo, st.eje); Pd = a.Pd;
+    t0 = predecirT0(Pd);
+    Pc = expandir(a, t0);
+    th = inversa(Pc, Pd);
+    const rb = directa(ikNumerica(Pd)); Pghost = [rb.Pc, rb.Pd];
+    fuenteT0 = ["NL-IA", "θ0 = MLP-BP(P_d)", st.red ? `<b>${fd(t0)}</b>` : `<b>0.0°</b> · network not trained: the elbow stays at P_m`];
+    $("ang-imit").innerHTML = angulosHTML(th);
+    ["pdx", "pdy", "pdz"].forEach((id, i) => { $(id + "-o").textContent = st.objetivo[i].toFixed(3); });
+    leyenda = "numerical IK (without proposal)";
+  }
+  filas += fila("11", "P_od = P_d − P_o · |P_od|", `${f3(a.Pod)} · ${a.d.toFixed(4)} m`);
+  filas += fila("13", "x = (|P_od|² − l2² + l1²) / 2|P_od|", `${a.x.toFixed(4)} m`);
+  filas += fila("16", "P_p, ring centre", f3(a.Pp));
+  filas += fila("17", "|P′pc| = √(l1² − x²), radius", `${a.r.toFixed(4)} m`);
+  filas += fila("18", "P′pc orthogonal to P_od", f3(a.u));
+  filas += fila("19", "P′c = P_p + P′pc|P′pc|", f3(a.PcAux));
+  filas += fila("24", "C1 · C2 · C3", a.C.map(v => v.toFixed(4)).join(" · "));
+  filas += fila("28–29", `θ″ (minimum on ${st.eje.toUpperCase()})`, a.singular ? "ring perpendicular to the axis: no unique minimum" : fd(a.th2));
+  filas += fila("30", "P_m = T(θ″, P_od)·P′c", f3(a.Pm));
+  filas += fila(...fuenteT0);
+  if (st.modo === "imit") {
+    filas += fila("32", "P_c = T(θ0, P_od)·P_m", f3(Pc));
+    filas += fila("FK", "Check |FK(θ) − P_d|", `${norm(sub(directa(th).Pd, Pd)).toExponential(1)} m`);
+    if (norm(sub(st.objetivo, Pd)) > 1e-3) filas += fila("—", "Target out of reach", "projected onto the workspace sphere");
+  }
+  $("chain").innerHTML = filas;
+
+  // robot de análisis: brazo derecho = solución; brazo izquierdo en reposo con la tesis
+  const loc = p => add(p, [S, 0, 0]);
+  robotA.brazos.R.set(loc(Pc), loc(Pd), fueraDeRango(th));
+  const rL = solTesis(aModelo("L", M(RR)));
+  robotA.brazos.L.set(deModelo("L", rL.Pc), deModelo("L", rL.Pd), null);
+  ponerGhost(Pghost[0], Pghost[1], verF);
+  const pts = []; for (let i = 0; i <= ANILLO_N; i++) pts.push(puntoAnillo(a, 2 * PI * i / ANILLO_N));
+  setLinea(lAnillo, pts);
+  setLinea(lPod, [B.Po, Pd]); setLinea(lPpm, [a.Pp, a.Pm]); setLinea(lPpc, [a.Pp, Pc]);
+  const ppm = sub(a.Pm, a.Pp), arco = [];
+  for (let i = 0; i <= 24; i++) arco.push(add(a.Pp, mul(rot(t0 * i / 24, a.Pod, ppm), 0.4)));
+  setLinea(lArco, arco);
+  sPp.position.copy(v3(a.Pp)); sPm.position.copy(v3(a.Pm)); sAux.position.copy(v3(a.PcAux));
+  geomObjs.forEach(o => { o.visible = verG; });
+  esf1.visible = esf2.visible = verE;
+  esf1.position.copy(v3(B.Po)); esf1.scale.setScalar(B.l1); esf2.position.copy(v3(Pd)); esf2.scale.setScalar(B.l2);
+  sReq.visible = st.modo === "imit" && norm(sub(st.objetivo, Pd)) > 1e-3; sReq.position.copy(v3(st.objetivo));
+  etiquetar("Po", B.Po); etiquetar("Pc", Pc); etiquetar("Pd", Pd); etiquetar("Pp", a.Pp, verG); etiquetar("Pm", a.Pm, verG);
+  $("legend").innerHTML = leyendaHTML([
+    ["var(--l1)", "l1 upper arm"], ["var(--l2)", "l2 forearm"], ["var(--ring)", "ring (eq. 20)"],
+    ["var(--pm)", "P_pm"], ["var(--ppc)", "P_pc"], ["var(--accent)", "θ0"], ["#9aa4b0", leyenda], ["#ff3b30", "out of range"],
+  ]);
+  estado();
+}
+
+function estado() {
+  const p = [];
+  if (st.entrenando) p.push(`<span class="pill warn">Training the NL-IA…</span>`);
+  else if (st.red && st.cmuRedes && st.red === st.cmuRedes[st.eje]) p.push(`<span class="pill">NL-IA trained on real human motion · CMU MoCap, ${st.cmu.modelo.muestras.toLocaleString("en")} samples</span>`);
+  else if (st.red) p.push(`<span class="pill">NL-IA trained · ${st.fuente}</span>`);
+  else p.push(`<span class="pill warn">NL-IA not trained</span>`);
+  p.push(`<span class="pill">pivot: minimum on ${st.eje.toUpperCase()}${st.eje === "z" ? " (paper)" : ""}</span>`);
+  if (st.metricas && st.modo !== "comp") p.push(`<span class="pill">mean θ0 error: ${st.metricas.p.t0.toFixed(1)}°</span>`);
+  $("status").innerHTML = p.join("");
+}
+
+/* ===================== Entrenamiento ===================== */
+function curva(hist) {
+  const svg = $("curva"), W = 340, H = 130, l = 40, r = 8, t = 10, b = 22;
+  if (!hist.length) { svg.innerHTML = ""; return; }
+  const ly = hist.map(v => Math.log10(Math.max(v, 1e-8)));
+  const lo = Math.floor(Math.min(...ly)), hi = Math.ceil(Math.max(...ly)) === lo ? lo + 1 : Math.ceil(Math.max(...ly));
+  const total = +$("epocas").value;
+  const PX = i => l + (W - l - r) * i / Math.max(total - 1, 1), PY = v => t + (H - t - b) * (hi - v) / (hi - lo);
+  let g = "";
+  for (let e = lo; e <= hi; e++) g += `<line x1="${l}" x2="${W - r}" y1="${PY(e)}" y2="${PY(e)}" stroke="var(--line)" stroke-width="1"/><text x="${l - 5}" y="${PY(e) + 3}" text-anchor="end">1e${e}</text>`;
+  g += `<text x="${l}" y="${H - 6}">0</text><text x="${W - r}" y="${H - 6}" text-anchor="end">${total} epochs</text>`;
+  const pts = ly.map((v, i) => `${PX(i).toFixed(1)},${PY(v).toFixed(1)}`).join(" ");
+  const last = ly.length - 1;
+  g += `<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`;
+  g += `<circle cx="${PX(last)}" cy="${PY(ly[last])}" r="3.5" fill="var(--accent)"/><text x="${Math.min(PX(last), W - 60)}" y="${Math.max(PY(ly[last]) - 8, 10)}" text-anchor="middle" style="fill:var(--fg)">MSE ${hist[last].toExponential(1)}</text>`;
+  svg.innerHTML = g;
+}
+function tablaMetricas(m) {
+  $("metricas").innerHTML = !m ? "" : `<thead><tr><th>Test (${m.n} targets)</th><th>Proposal</th><th>Numerical IK</th></tr></thead><tbody>
+    <tr><td>Mean θ0 error</td><td>${m.p.t0.toFixed(2)}°</td><td>${m.b.t0.toFixed(2)}°</td></tr>
+    <tr><td>Mean elbow error</td><td>${m.p.codo.toFixed(2)} cm</td><td>${m.b.codo.toFixed(2)} cm</td></tr>
+    <tr><td>Max. P_d error</td><td>${m.p.pd.toExponential(0)} m</td><td>${m.b.pd.toExponential(0)} m</td></tr>
+    <tr><td>Within human range</td><td>${m.p.rango.toFixed(1)} %</td><td>${m.b.rango.toFixed(1)} %</td></tr></tbody>`;
+}
+const pausa = () => new Promise(r => setTimeout(r, 0));
+
+async function entrenar(nuevasDemos) {
+  if (st.entrenando) return;
+  st.entrenando = true; st.red = null; st.metricas = null; $("entrenar").disabled = true;
+  ["eje-y", "eje-z"].forEach(id => { $(id).disabled = true; });
+  $("prog").style.width = "0%"; tablaMetricas(null); curva([]); estado();
+  await pausa();
+  const rng = mulberry32(20241107);
+  if (!st.demos || nuevasDemos) {
+    $("fuente").textContent = "Generating demonstrations…"; await pausa();
+    st.demos = generar(+$("n-demos").value, rng, +$("ruido").value);
+    st.fuente = `${st.demos.length} synthetic demonstrations`;
+  }
+  const mu = st.demos.map(th => { const { Pc, Pd } = directa(th); return { Pc, Pd, t0: reducir(Pc, Pd, st.eje) }; });
+  const idx = mu.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  const corte = Math.floor(idx.length * 0.8), tr = idx.slice(0, corte), te = idx.slice(corte);
+  const Xtr = tr.map(i => entradaRed(mu[i].Pd)), ytr = tr.map(i => mu[i].t0 / PI);
+  const red = new MLP([3, 24, 24, 1], rng), epocas = +$("epocas").value, lote = 64, hist = [];
+  $("fuente").textContent = `Training on ${tr.length} pairs (P′d, θ′0) · pivot on ${st.eje.toUpperCase()}`;
+  let t0 = performance.now();
+  for (let ep = 0; ep < epocas; ep++) {
+    for (let i = tr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [Xtr[i], Xtr[j]] = [Xtr[j], Xtr[i]]; [ytr[i], ytr[j]] = [ytr[j], ytr[i]]; }
+    let s = 0, k = 0;
+    for (let i = 0; i < tr.length; i += lote) { s += red.paso(Xtr.slice(i, i + lote), ytr.slice(i, i + lote), 0.005); k++; }
+    hist.push(s / k);
+    if (performance.now() - t0 > 30) { $("prog").style.width = (100 * (ep + 1) / epocas) + "%"; curva(hist); await pausa(); t0 = performance.now(); }
+  }
+  $("prog").style.width = "100%"; curva(hist);
+  const P = { t0: 0, codo: 0, pd: 0, rango: 0 }, Bm = { t0: 0, codo: 0, pd: 0, rango: 0 };
+  for (const i of te) {
+    const s = mu[i], a = anillo(s.Pd, st.eje), t0p = red.predecir(entradaRed(s.Pd)) * PI;
+    const pc = expandir(a, t0p), th = inversa(pc, a.Pd);
+    P.t0 += Math.abs(wrap(t0p - s.t0)); P.codo += norm(sub(pc, s.Pc)); P.pd = Math.max(P.pd, norm(sub(directa(th).Pd, s.Pd))); P.rango += enRango(th);
+    const rb = directa(ikNumerica(s.Pd)), thbn = inversa(rb.Pc, rb.Pd);
+    Bm.t0 += Math.abs(wrap(reducir(rb.Pc, rb.Pd, st.eje) - s.t0)); Bm.codo += norm(sub(rb.Pc, s.Pc)); Bm.pd = Math.max(Bm.pd, norm(sub(rb.Pd, s.Pd))); Bm.rango += enRango(thbn);
+  }
+  const n = te.length, fin = o => ({ t0: deg(o.t0 / n), codo: 100 * o.codo / n, pd: o.pd, rango: 100 * o.rango / n });
+  st.metricas = { n, p: fin(P), b: fin(Bm) };
+  tablaMetricas(st.metricas);
+  st.red = red; st.hist = hist; st.entrenando = false; st.redPropia = true;
+  $("fuente").innerHTML = `<b>${st.fuente}</b> · ${tr.length} for training, ${te.length} for testing · pivot on ${st.eje.toUpperCase()}`;
+  $("entrenar").disabled = false; ["eje-y", "eje-z"].forEach(id => { $(id).disabled = false; });
+  nuevaAccion(st.accion);
+  actualizar();
+}
+
+/* ===================== Real data: CMU Motion Capture Database ===================== */
+function redDesdeJSON(r, capas) {
+  const red = new MLP(capas, mulberry32(1));
+  red.W = r.W.map(w => Float64Array.from(w)); red.B = r.B.map(b => Float64Array.from(b));
+  return red;
+}
+async function cargarCMU() {
+  try {
+    const [m, d] = await Promise.all([fetch("cmu_modelo.json").then(r => r.json()), fetch("cmu_demos.json").then(r => r.json())]);
+    const demos = d.theta_grados.map(t => t.map(rad));
+    // referencia humana: P_d y θ0 (pivote Y) de cada pose real
+    const ref = demos.map(th => { const { Pc, Pd } = directa(th); return { Pd, t0: reducir(Pc, Pd, "y") }; });
+    st.cmu = { modelo: m, demos, ref };
+    st.cmuRedes = { y: redDesdeJSON(m.redes.y, m.capas), z: redDesdeJSON(m.redes.z, m.capas) };
+    st.red = st.cmuRedes[st.eje]; st.fuente = `CMU MoCap · ${m.muestras.toLocaleString("en")} real samples`;
+    mostrarCMU(); nuevaAccion(st.accion); actualizar();
+  } catch (e) {
+    $("cmu-info").textContent = "The CMU model could not be loaded here; training on synthetic demonstrations instead.";
+    $("nota-ref").textContent = "Human reference: synthetic preference (elbow low, not tucked into the torso, within joint ranges).";
+    st.fuenteDatos = "sint"; $("src-cmu").setAttribute("aria-pressed", "false"); $("src-sint").setAttribute("aria-pressed", "true");
+    entrenar(true);
+  }
+}
+function mostrarCMU() {
+  const m = st.cmu.modelo, r = m.redes[st.eje], k = r.metricas;
+  $("cmu-info").innerHTML = `<b>${m.muestras.toLocaleString("en")} real arm samples</b> from ${m.ensayos} trials of ${m.sujetos.length} subjects (both arms, left mirrored). Trained on ${m.entrenamiento.toLocaleString("en")} samples, tested on ${m.prueba.toLocaleString("en")} from trials never seen in training. Network ${m.capas.join(" → ")}, ${m.epocas} epochs, ${m.segundos} s.`;
+  $("cmu-metricas").innerHTML = `<thead><tr><th>Unseen real trials · pivot ${st.eje.toUpperCase()}</th><th>Value</th></tr></thead><tbody>
+    <tr><td>Mean θ0 error (median)</td><td>${k.mae_theta0_grados.toFixed(1)}° (${k.mediana_theta0_grados.toFixed(1)}°)</td></tr>
+    <tr><td>Mean elbow error, proposal</td><td>${k.error_codo_cm.toFixed(2)} cm</td></tr>
+    <tr><td>Mean elbow error, numerical IK</td><td>${k.ik_numerica_error_codo_cm.toFixed(2)} cm</td></tr>
+    <tr><td>Mean elbow error, net trained on synthetic data</td><td>${k.sintetica_en_prueba_real_error_codo_cm.toFixed(2)} cm</td></tr>
+    <tr><td>Max. hand error</td><td>${k.error_pd_m.toExponential(0)} m</td></tr></tbody>`;
+  if (!st.entrenando) { const h = r.historia; const e = $("epocas"); const prev = e.value; e.value = h.length; curva(h); e.value = prev; }
+}
+function codoReferencia(PdM) {
+  if (!st.cmu) return codoHumano(PdM);
+  const R = st.cmu.ref, k = 10, best = [];
+  for (let i = 0; i < R.length; i++) {
+    const d = (R[i].Pd[0] - PdM[0]) ** 2 + (R[i].Pd[1] - PdM[1]) ** 2 + (R[i].Pd[2] - PdM[2]) ** 2;
+    if (best.length < k || d < best[k - 1][0]) { best.push([d, i]); best.sort((a, b) => a[0] - b[0]); if (best.length > k) best.pop(); }
+  }
+  let s = 0, c = 0; for (const [, i] of best) { s += Math.sin(R[i].t0); c += Math.cos(R[i].t0); }
+  return expandir(anillo(PdM, "y"), Math.atan2(s, c));
+}
+
+/* ===================== Bucle ===================== */
+let tPrev = performance.now();
+const reducirMov = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function bucle(t) {
+  const dt = Math.min((t - tPrev) / 1000, 0.05); tPrev = t;
+  if (st.modo === "comp" && st.play) {
+    st.compT += dt * st.vel * (reducirMov ? 0.5 : 1);
+    pasoComparacion(); tablaComparacion(false);
+  }
+  if (st.tray && st.modo === "imit") {
+    st.trayT += dt * (reducirMov ? 0.25 : 0.7);
+    st.objetivo = [-0.03 + 0.13 * Math.cos(st.trayT), -0.12 + 0.13 * Math.sin(st.trayT), -0.36];
+    sincronizarPd(); actualizar();
+  }
+  controls.update(); renderer.render(scene, camera); proyectarEtiquetas();
+  requestAnimationFrame(bucle);
+}
+montarSliderPd(); nuevaAccion(0); cambiarModo("comp"); ponerVista("comp");
+requestAnimationFrame(bucle);
+cargarCMU();
+</script>
