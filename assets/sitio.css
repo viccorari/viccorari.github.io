@@ -142,3 +142,5 @@ footer { padding: 28px 0 44px; color: var(--tx2); font-size: 13px; } footer .w {
 .rev { opacity: 0; transform: translateY(22px); transition: opacity .7s, transform .7s; } .rev.visto { opacity: 1; transform: none; }
 @media (max-width: 640px) { section { padding: 60px 0; } .hero .w { padding-bottom: 250px; } .hud { display: none; } .hud { right: 14px; bottom: 12px; } .sim { position: static; } .sim canvas { height: 340px; } }
 @media print { nav, canvas, #terminal, #filtros, .cinta, #progreso { display: none; } .rev { opacity: 1; transform: none; } }
+
+.card .im img[src$=".webp"] { object-fit: contain; background: #090c10; }
