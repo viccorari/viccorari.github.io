@@ -209,6 +209,19 @@
   $('#limpiar')?.addEventListener('click', () => { F.cat = '*'; F.tec.clear(); aplicar(); });
   $$('.card, .bento > div').forEach(el => el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px'); }));
 
+  /* ---------- Simuladores: se abren dentro de la página, en un visor (el iframe se carga solo al pedirlo) ---------- */
+  const visor = $('#visor');
+  if (visor) {
+    const marco = $('#visor-f'), cerrar = () => { visor.hidden = true; marco.removeAttribute('src'); };
+    $$('[data-sim]').forEach(el => el.addEventListener('click', e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;   // abrir en pestaña nueva sigue funcionando
+      e.preventDefault(); marco.src = el.dataset.sim; $('#visor-n').textContent = el.dataset.nombre; $('#visor-a').href = el.dataset.sim;
+      visor.hidden = false; visor.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'start' });
+    }));
+    $('#visor-x').addEventListener('click', cerrar);
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !visor.hidden) cerrar(); });
+  }
+
   /* ---------- Terminal ---------- */
   const sal = $('#term-sal'), ent = $('#term-ent');
   if (sal && ent) {
