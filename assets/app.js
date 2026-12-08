@@ -19,6 +19,21 @@
   const elegir = () => { try { localStorage.setItem('idioma', $('#idi').dataset.idioma); } catch {} };
   $('#idi')?.addEventListener('click', elegir);
 
+  /* ---------- Menú en celular (panel a pantalla completa) y sección activa ---------- */
+  const ham = $('#ham'), panel = $('#panel');
+  if (ham && panel) {
+    const abrir = si => { panel.hidden = !si; ham.setAttribute('aria-expanded', si); document.body.classList.toggle('sin-scroll', si); };
+    ham.addEventListener('click', () => abrir(panel.hidden));
+    panel.addEventListener('click', e => { if (e.target.closest('a')) abrir(false); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) abrir(false); });
+    addEventListener('resize', () => { if (innerWidth > 1020 && !panel.hidden) abrir(false); });
+  }
+  if ('IntersectionObserver' in window) {
+    const enl = $$('nav .enl a, #panel .pc > a');
+    const espia = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) enl.forEach(a => a.classList.toggle('act', a.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-45% 0px -50% 0px' });
+    $$('main section[id]').forEach(s => espia.observe(s));
+  }
+
   /* ---------- Barra de progreso de lectura ---------- */
   const barra = $('#progreso');
   if (barra) addEventListener('scroll', () => { barra.style.transform = `scaleX(${scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)})`; }, { passive: true });
@@ -159,27 +174,97 @@
   $('#malla-reiniciar')?.addEventListener('click', () => malla?.iniciar());
   $('#perdida')?.addEventListener('input', e => { $('#perdida-v').textContent = e.target.value + ' %'; });
 
-  /* ---------- 3. Brazo robótico: cinemática inversa FABRIK ---------- */
-  escena('#brazo', E => {
-    let p, L, base, obj, rastro;
-    const iniciar = () => { L = Math.min(E.H * .92, E.W * .8) / 4; base = { x: E.W * .5, y: E.H + 4 }; p = Array.from({ length: 5 }, (_, i) => ({ x: base.x, y: base.y - i * L })); obj = { x: base.x, y: E.H * .3 }; rastro = []; };
+  /* ---------- 3. ¿Dónde va el codo? (LARS 2024): anillo de codos posibles, propuesta frente a IK clásica ---------- */
+  const codo = escena('#codo', E => {
+    const yaw = -.6, pit = .2, cy_ = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
+    const cam = v => { const x = v.x * cy_ + v.z * sy, z = -v.x * sy + v.z * cy_; return { x, y: v.y * cp - z * sp, z: v.y * sp + z * cp }; };
+    const mun = c => { const Y = c.y * cp + c.z * sp, Z = -c.y * sp + c.z * cp; return { x: c.x * cy_ - Z * sy, y: Y, z: c.x * sy + Z * cy_ }; };
+    const mas = (a, b, k = 1) => ({ x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k }), pto = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, lar = a => Math.hypot(a.x, a.y, a.z), uni = a => { const l = lar(a) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
+    let Ec = null, W = { x: .9, y: -.3, z: .6 };
+    const iniciar = () => { Ec = null; };
     const cuadro = () => {
-      const c = E.c, t = E.t, n = 4, ac = css('--ac'), tx2 = css('--tx2'), bg = css('--sup');
-      const m = E.p || { x: base.x + Math.sin(t * .8) * L * 1.7, y: E.H * .42 + Math.sin(t * 1.3 + 1) * E.H * .22 };
-      obj.x += (m.x - obj.x) * .1; obj.y += (m.y - obj.y) * .1;
-      let o = { ...obj }; const dx = o.x - base.x, dy = o.y - base.y, d = Math.hypot(dx, dy), al = L * n * .995; if (d > al) o = { x: base.x + dx / d * al, y: base.y + dy / d * al };
-      for (let it = 0; it < 6; it++) {
-        p[n].x = o.x; p[n].y = o.y;
-        for (let i = n - 1; i >= 0; i--) { const a = Math.atan2(p[i].y - p[i + 1].y, p[i].x - p[i + 1].x); p[i].x = p[i + 1].x + Math.cos(a) * L; p[i].y = p[i + 1].y + Math.sin(a) * L; }
-        p[0].x = base.x; p[0].y = base.y;
-        for (let i = 1; i <= n; i++) { const a = Math.atan2(p[i].y - p[i - 1].y, p[i].x - p[i - 1].x); p[i].x = p[i - 1].x + Math.cos(a) * L; p[i].y = p[i - 1].y + Math.sin(a) * L; }
+      const c = E.c, t = E.t, sc = Math.min(E.W, E.H) * .3, ox = E.W * .52, oy = E.H * .36, T = D.lab;
+      const P = v => { const k = cam(v); return { x: ox + k.x * sc, y: oy - k.y * sc }; };
+      const zc = (+($('#codo-z')?.value ?? 55)) / 100;
+      const m = E.p ? { x: (E.p.x - ox) / sc, y: -(E.p.y - oy) / sc } : { x: .55 + .75 * Math.sin(t * .6), y: -.25 + .8 * Math.sin(t * .83 + 1) };
+      let w = mun({ x: m.x, y: m.y, z: zc }); const dw = lar(w), dl = lim(dw, .45, 1.9); w = mas({ x: 0, y: 0, z: 0 }, w, dl / (dw || 1));
+      W = mas(W, mas(w, W, -1), .25);
+      const d = lar(W), n = uni(W), a = d / 2, r = Math.sqrt(Math.max(0, 1 - a * a)), C = mas({ x: 0, y: 0, z: 0 }, n, a);
+      let ab = mas({ x: 0, y: -1, z: 0 }, n, n.y); if (lar(ab) < 1e-3) ab = mas({ x: 0, y: 0, z: 1 }, n, -n.z); ab = uni(ab);
+      const Eh = mas(C, ab, r);                                    // propuesta: el codo más bajo del anillo (pivote mínimo en Y)
+      if (!Ec) Ec = { ...Eh };
+      let v = mas(Ec, C, -1); v = mas(v, n, -pto(v, n)); v = lar(v) < 1e-4 ? ab : uni(v); Ec = mas(C, v, r);   // clásica: lo más cerca de la pose anterior
+      const u1 = uni(mas(Ec, C, -1)), u2 = uni(mas(Eh, C, -1)), ang = Math.acos(lim(pto(u1, u2), -1, 1)) * 180 / Math.PI, alt = (Ec.y - Eh.y) * 30;
+      const tx = css('--tx'), tx2 = css('--tx2'), ac = css('--ac'), ac3 = css('--ac3'), bd = css('--bd'), bg = css('--sup');
+      c.clearRect(0, 0, E.W, E.H); c.lineCap = 'round'; c.lineJoin = 'round';
+      // torso de referencia (el hombro derecho está en el origen)
+      c.strokeStyle = bd; c.lineWidth = 5; const tor = [[0, 0, 0], [-.8, 0, 0], [-.75, -1.5, 0], [-.05, -1.5, 0], [0, 0, 0]].map(q => P({ x: q[0], y: q[1], z: q[2] })); c.beginPath(); tor.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
+      const cab = P({ x: -.4, y: .42, z: 0 }); c.beginPath(); c.arc(cab.x, cab.y, sc * .2, 0, 7); c.stroke();
+      // anillo de codos posibles
+      const u = uni(mas(ab, n, 0)), w2 = { x: n.y * u.z - n.z * u.y, y: n.z * u.x - n.x * u.z, z: n.x * u.y - n.y * u.x };
+      c.strokeStyle = tx2; c.lineWidth = 1.3; c.setLineDash([4, 5]); c.globalAlpha = .8; c.beginPath(); for (let i = 0; i <= 48; i++) { const f = i / 48 * 6.283, q = P(mas(mas(C, u, r * Math.cos(f)), w2, r * Math.sin(f))); i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y); } c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+      const S0 = P({ x: 0, y: 0, z: 0 }), Wp = P(W);
+      const brazo = (e, col, gr) => { const q = P(e); c.strokeStyle = col; c.lineWidth = gr; c.beginPath(); c.moveTo(S0.x, S0.y); c.lineTo(q.x, q.y); c.lineTo(Wp.x, Wp.y); c.stroke(); c.fillStyle = bg; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, gr * .75, 0, 7); c.fill(); c.stroke(); };
+      c.globalAlpha = .75; brazo(Ec, ac2c(), 7); c.globalAlpha = 1; brazo(Eh, ac3, 9);
+      for (const q of [S0, Wp]) { c.fillStyle = bg; c.strokeStyle = tx; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, 7, 0, 7); c.fill(); c.stroke(); }
+      c.strokeStyle = ac; c.lineWidth = 1; c.beginPath(); c.arc(Wp.x, Wp.y, 13 + Math.sin(t * 4) * 2, 0, 7); c.stroke();
+      // leyenda y lecturas
+      c.font = '11.5px ui-monospace, Menlo, Consolas, monospace'; c.textAlign = 'left';
+      [[ac3, T.codo_l1], [ac2c(), T.codo_l2], [tx2, T.codo_l3]].forEach(([col, et], i) => { c.fillStyle = col; c.fillRect(14, E.H - 62 + i * 17, 14, 3); c.fillStyle = tx2; c.fillText(et, 34, E.H - 57 + i * 17); });
+      c.textAlign = 'right'; c.fillStyle = tx2; c.fillText(T.codo_dif, E.W - 14, 22); c.fillStyle = ang > 25 ? ac3 : tx; c.font = '700 26px Inter, system-ui, sans-serif'; c.fillText(ang.toFixed(0) + '°', E.W - 14, 50);
+      c.font = '11.5px ui-monospace, Menlo, Consolas, monospace'; c.fillStyle = tx2; c.fillText(T.codo_alt, E.W - 14, 72); c.fillStyle = tx; c.font = '700 18px Inter, system-ui, sans-serif'; c.fillText((alt > 0 ? '+' : '') + alt.toFixed(0) + ' cm', E.W - 14, 94);
+    };
+    const ac2c = () => css('--ac2');
+    return { iniciar, cuadro };
+  });
+  $('#codo-r')?.addEventListener('click', () => codo?.iniciar());
+
+  /* ---------- 4. El robot te imita (LARS/SBR 2018): pose → ángulos → robot con límites articulares ---------- */
+  escena('#imita', E => {
+    let manos = null;
+    const LIM = { h: [-25, 150], c: [0, 125] };
+    const iniciar = () => { manos = null; };
+    const ang = (ax, ay, bx, by) => Math.atan2(ax * by - ay * bx, ax * bx + ay * by);   // ángulo con signo entre dos vectores
+    const cuadro = () => {
+      const c = E.c, t = E.t, T = D.lab, s = Math.min(E.W / 2, E.H) * .2, L = s * 1.05, hy = E.H * .36, hx = E.W * .25, rx = E.W * .75, sw = s * .62;
+      const tx = css('--tx'), tx2 = css('--tx2'), ac = css('--ac'), ac3 = css('--ac3'), bd = css('--bd'), bg = css('--sup'), rojo = '#ff5a4d';
+      if (!manos) manos = [{ x: hx - sw - L * 1.2, y: hy + L * .6 }, { x: hx + sw + L * 1.2, y: hy + L * .6 }];
+      const libre = !E.p || E.p.x > E.W * .56;
+      if (libre) { manos[0] = { x: hx - sw - L * (1.05 + .5 * Math.sin(t * 1.7)), y: hy + L * (.1 + .9 * Math.sin(t * 1.1)) }; manos[1] = { x: hx + sw + L * (1.05 + .5 * Math.sin(t * 1.7 + 2)), y: hy + L * (.1 + .9 * Math.sin(t * 1.1 + 1.6)) }; }
+      else { const k = Math.hypot(E.p.x - manos[0].x, E.p.y - manos[0].y) < Math.hypot(E.p.x - manos[1].x, E.p.y - manos[1].y) ? 0 : 1; manos[k].x += (E.p.x - manos[k].x) * .35; manos[k].y += (E.p.y - manos[k].y) * .35; }
+      c.clearRect(0, 0, E.W, E.H); c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = bd; c.lineWidth = 1; c.setLineDash([4, 6]); c.beginPath(); c.moveTo(E.W / 2, 16); c.lineTo(E.W / 2, E.H - 70); c.stroke(); c.setLineDash([]);
+      const gr = [];
+      for (const lado of [0, 1]) {
+        const sg = lado ? 1 : -1, H = { x: hx + sg * sw, y: hy }, m = manos[lado];
+        let dx = m.x - H.x, dy = m.y - H.y, d = Math.hypot(dx, dy); const dm = lim(d, L * .25, 2 * L * .999); dx *= dm / d; dy *= dm / d; d = dm;
+        const b = Math.atan2(dy, dx), A = Math.acos(d / (2 * L)), cd = { x: H.x + Math.cos(b + sg * A) * L, y: H.y + Math.sin(b + sg * A) * L }, mn = { x: H.x + dx, y: H.y + dy };
+        // mapeo: hombro = ángulo entre el brazo y la vertical; codo = ángulo entre brazo y antebrazo (ecs. 1–3)
+        const sE = ang(cd.x - H.x, cd.y - H.y, mn.x - cd.x, mn.y - cd.y), hom = -sg * ang(0, 1, cd.x - H.x, cd.y - H.y) * 180 / Math.PI, cod = Math.abs(sE) * 180 / Math.PI;
+        const homR = lim(hom, ...LIM.h), codR = lim(cod, ...LIM.c); gr.push([hom, homR, LIM.h], [cod, codR, LIM.c]);
+        // persona
+        c.strokeStyle = ac; c.lineWidth = 5; c.beginPath(); c.moveTo(H.x, H.y); c.lineTo(cd.x, cd.y); c.lineTo(mn.x, mn.y); c.stroke();
+        for (const [q, rr] of [[cd, 5], [mn, 8]]) { c.fillStyle = q === mn ? ac : bg; c.strokeStyle = ac; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, rr, 0, 7); c.fill(); c.stroke(); }
+        // robot: se reconstruye solo con los ángulos (ya limitados), girando desde la vertical
+        const R = { x: rx + sg * sw, y: hy }, th = -sg * homR * Math.PI / 180, ux = -Math.sin(th), uy = Math.cos(th), rc = { x: R.x + ux * L, y: R.y + uy * L };
+        const ph = Math.sign(sE || 1) * codR * Math.PI / 180, fx = ux * Math.cos(ph) - uy * Math.sin(ph), fy = ux * Math.sin(ph) + uy * Math.cos(ph), rm = { x: rc.x + fx * L, y: rc.y + fy * L };
+        const fh = Math.abs(hom - homR) > .5, fc = Math.abs(cod - codR) > .5;
+        c.strokeStyle = tx2; c.lineWidth = 12; c.beginPath(); c.moveTo(R.x, R.y); c.lineTo(rc.x, rc.y); c.stroke(); c.lineWidth = 9; c.beginPath(); c.moveTo(rc.x, rc.y); c.lineTo(rm.x, rm.y); c.stroke();
+        for (const [q, f] of [[R, fh], [rc, fc]]) { c.fillStyle = f ? rojo : bg; c.strokeStyle = f ? rojo : ac3; c.lineWidth = 2.5; c.beginPath(); c.arc(q.x, q.y, 8, 0, 7); c.fill(); c.stroke(); }
+        c.fillStyle = ac3; c.beginPath(); c.arc(rm.x, rm.y, 6, 0, 7); c.fill();
       }
-      c.clearRect(0, 0, E.W, E.H); rastro.push({ x: p[n].x, y: p[n].y }); if (rastro.length > 60) rastro.shift();
-      c.strokeStyle = ac; c.lineWidth = 1.5; rastro.forEach((q, i) => { if (!i) return; c.globalAlpha = i / rastro.length * .6; c.beginPath(); c.moveTo(rastro[i - 1].x, rastro[i - 1].y); c.lineTo(q.x, q.y); c.stroke(); });
-      c.globalAlpha = 1; c.lineCap = 'round';
-      for (let i = 1; i <= n; i++) { c.lineWidth = 11 - i * 2; c.strokeStyle = tx2; c.beginPath(); c.moveTo(p[i - 1].x, p[i - 1].y); c.lineTo(p[i].x, p[i].y); c.stroke(); }
-      for (let i = 0; i <= n; i++) { c.fillStyle = bg; c.strokeStyle = ac; c.lineWidth = 2; c.beginPath(); c.arc(p[i].x, p[i].y, i === n ? 4 : 6.5, 0, 7); c.fill(); c.stroke(); }
-      c.strokeStyle = ac; c.lineWidth = 1; c.beginPath(); c.arc(obj.x, obj.y, 10 + Math.sin(t * 4) * 2, 0, 7); c.stroke();
+      // cuerpos
+      for (const [x, col, rob] of [[hx, ac, 0], [rx, tx2, 1]]) {
+        c.strokeStyle = col; c.lineWidth = rob ? 12 : 5; c.beginPath(); c.moveTo(x - sw, hy); c.lineTo(x + sw, hy); c.moveTo(x, hy); c.lineTo(x, hy + s * 1.7); c.stroke();
+        c.fillStyle = bg; c.lineWidth = rob ? 3 : 4; c.strokeStyle = col; c.beginPath(); if (rob) c.roundRect(x - s * .3, hy - s * .82, s * .6, s * .52, 8); else c.arc(x, hy - s * .55, s * .28, 0, 7); c.fill(); c.stroke();
+        if (rob) { c.fillStyle = ac3; c.fillRect(x - s * .2, hy - s * .62, s * .4, s * .09); }
+      }
+      c.font = '11.5px ui-monospace, Menlo, Consolas, monospace'; c.textAlign = 'center'; c.fillStyle = tx2; c.fillText(T.imita_h, hx, 20); c.fillText(T.imita_r, rx, 20);
+      // barras de ángulos
+      const bw = (E.W - 28 - 3 * 10) / 4, by = E.H - 34;
+      gr.forEach(([v, vr, [lo, hi]], i) => { const x = 14 + i * (bw + 10), f = Math.abs(v - vr) > .5; c.textAlign = 'left'; c.fillStyle = tx2; c.fillText(T.imita_j[i], x, by - 8); c.textAlign = 'right'; c.fillStyle = f ? rojo : tx; c.fillText(vr.toFixed(0) + '°' + (f ? ' ⚠' : ''), x + bw, by - 8);
+        c.fillStyle = bd; c.fillRect(x, by, bw, 6); c.fillStyle = f ? rojo : ac3; c.fillRect(x, by, bw * lim((vr - lo) / (hi - lo), 0, 1), 6); });
+      c.textAlign = 'left'; c.fillStyle = tx2; c.fillText('■', 14, E.H - 8); c.fillStyle = rojo; c.fillText('■', 14, E.H - 8); c.fillStyle = tx2; c.fillText(' ' + T.imita_lim, 22, E.H - 8);
     };
     return { iniciar, cuadro };
   });
