@@ -1,0 +1,7 @@
+Third-party components bundled with this simulator
+
+- MuJoCo 4.1.0 (mujoco.js, mujoco.wasm) — Copyright Google DeepMind. Apache License 2.0.
+  https://github.com/google-deepmind/mujoco  ·  https://www.apache.org/licenses/LICENSE-2.0
+- three.js r160 (three.module.min.js) — Copyright 2010-2023 Three.js Authors. MIT License.
+  https://github.com/mrdoob/three.js
+- Poppy Humanoid robot model (modelo/) — Poppy Project. https://github.com/poppy-project/poppy-humanoid
