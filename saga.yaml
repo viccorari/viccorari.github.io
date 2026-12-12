@@ -1,0 +1,14 @@
+id: sitio-personal
+nombre: Web personal y portafolio (viccorari.github.io)
+alias: [sitio personal, web personal, mi web, portafolio, página personal, viccorari, github pages, cv web]
+categoria: personal
+etiquetas: [web, docencia]   # JEV
+repo: viccorari/viccorari.github.io
+estado: activo
+runtime:
+  tipo: estatico
+  unidades: []
+apis: []
+critico: false
+deploy:
+  preparar: "ninguno (sitio estático; GitHub Pages publica main al hacer git push)"
