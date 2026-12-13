@@ -164,11 +164,15 @@ const T = {
   en: {cargando3d: 'Loading 3D view…', reached: 'reached', camino: 'on the way', running: 'running', walking: 'walking',
        lento: x => `Your device runs it at ${x}× real time`, error: 'The simulator could not start: ',
        e_motor: 'Downloading the physics engine', e_datos: 'Loading the robot model', e_equilibrio: 'Computing the initial balance', e_vista: 'Building the 3D view',
-       sinWorker: 'This browser cannot run the simulator (Web Workers / WebAssembly are not available).', fwd: 'forward', left: 'left', right: 'right'},
+       sinWorker: 'This browser cannot run the simulator (WebAssembly is not available).', fwd: 'forward', left: 'left', right: 'right',
+       e_hilo: 'Starting the simulation thread', planB: 'Your browser could not start a background thread; running the simulation on the page instead (it may feel less smooth).',
+       lenta: 'The download is not progressing: the connection may be slow or interrupted.', reintentar: 'Retry'},
   es: {cargando3d: 'Cargando la vista 3D…', reached: 'alcanzado', camino: 'en camino', running: 'corriendo', walking: 'caminando',
        lento: x => `Tu equipo lo corre a ${x}× del tiempo real`, error: 'No se pudo iniciar el simulador: ',
        e_motor: 'Descargando el motor de física', e_datos: 'Cargando el modelo del robot', e_equilibrio: 'Calculando el equilibrio inicial', e_vista: 'Armando la vista 3D',
-       sinWorker: 'Este navegador no puede correr el simulador (no tiene Web Workers / WebAssembly).', fwd: 'adelante', left: 'izq.', right: 'der.'},
+       sinWorker: 'Este navegador no puede correr el simulador (no tiene WebAssembly).', fwd: 'adelante', left: 'izq.', right: 'der.',
+       e_hilo: 'Iniciando el hilo de simulación', planB: 'Tu navegador no pudo abrir un hilo aparte; la simulación corre en la propia página (puede sentirse menos fluida).',
+       lenta: 'La descarga no avanza: la conexión puede estar lenta o cortada.', reintentar: 'Reintentar'},
 }[ES ? 'es' : 'en'];
 if (ES) {
   document.documentElement.lang = 'es'; document.title = TX.titulo;
@@ -280,20 +284,26 @@ dibujaMando();
 
 // --- aviso de recursos y carga
 const ETAPAS = ['motor', 'datos', 'equilibrio', 'vista'];
-window.progreso = (etapa, frac) => {
+window.progreso = (etapa, frac, bytes = null, tamTotal = null) => {
+  window.ultimoAvance = performance.now();
+  if (etapa === 'hilo') { $('carga_txt').textContent = T.e_hilo + '…'; $('barra').classList.add('indet'); return; }
   const i = ETAPAS.indexOf(etapa);
   document.querySelectorAll('#etapas li').forEach((li, j) => { li.className = j < i ? 'hecha' : j === i ? 'activa' : ''; });
   const barra = $('barra');
   barra.classList.toggle('indet', frac === null);
   const total = (i + (frac ?? 0.5)) / ETAPAS.length;
   barra.querySelector('i').style.width = (frac === null ? 100 : Math.round(100 * total)) + '%';
-  $('carga_txt').textContent = T['e_' + etapa] + (frac !== null && etapa === 'motor' ? ` · ${Math.round(100 * frac)} %` : '…');
+  const mb = x => num(x / 1048576, 1);
+  $('carga_txt').textContent = T['e_' + etapa] + (bytes != null && etapa === 'motor' ? ` · ${mb(bytes)} / ${mb(tamTotal)} MB` : '…');
 };
+window.nota = msg => { const e = $('error'); e.hidden = false; e.style.color = 'var(--soft)'; e.textContent = msg; };
+window.lenta = () => { const e = $('error'); e.hidden = false; e.style.color = ''; e.textContent = T.lenta + ' ';
+  const b = document.createElement('button'); b.textContent = T.reintentar; b.onclick = () => location.reload(); e.appendChild(b); };
 window.falla = msg => { const e = $('error'); e.hidden = false; e.textContent = T.error + msg; $('barra').classList.remove('indet'); };
 $('empezar').addEventListener('click', () => {
-  if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') { $('t_aviso').hidden = true; $('t_carga').hidden = false; return window.falla(T.sinWorker); }
   $('t_aviso').hidden = true; $('t_carga').hidden = false;
-  window.progreso('motor', 0);
+  if (typeof WebAssembly === 'undefined') return window.falla(T.sinWorker);
+  window.progreso('hilo', null);
   window.arrancar();
 });
 $('aviso').textContent = T.cargando3d;
@@ -415,26 +425,49 @@ function cuadro() {
   lienzo.render(escena, camara);
 }
 
-window.arrancar = () => {
-  const w = new Worker(new URL('./sim.js', import.meta.url), {type: 'module'});
-  window.sim = w;
-  w.onerror = e => window.falla(e.message || 'worker');
-  w.onmessage = ev => {
+function alMensaje(ev) {
     const d = ev.data;
-    if (d.tipo === 'progreso') window.progreso(d.etapa, d.frac);
+    if (d.tipo === 'hola') { vivo = true; window.progreso('motor', 0, 0, 5915142); }
+    else if (d.tipo === 'progreso') window.progreso(d.etapa, d.frac, d.bytes, d.total);
     else if (d.tipo === 'error') window.falla(d.mensaje);
     else if (d.tipo === 'modelo') {
       window.progreso('vista', null);
       construye(d.modelo);
       requestAnimationFrame(cuadro);
       document.getElementById('velo').remove();
-      w.postMessage({tipo: 'orden', orden: {v: 0, dir: 0, giro: 0}});
-      w.postMessage({tipo: 'pausa', valor: document.hidden});
+      listo = true; clearInterval(vigia);
+      window.sim.postMessage({tipo: 'orden', orden: {v: 0, dir: 0, giro: 0}});
+      window.sim.postMessage({tipo: 'pausa', valor: document.hidden});
     } else if (d.tipo === 'cuadro') {
       if (tAnterior >= 0 && d.e.t < tAnterior - 0.5) window.borraRastro();
       tAnterior = d.e.t; window.alEstado(d.e); poseNueva = d.p;
     }
-  };
+}
+let vivo = false, listo = false, enPagina = false, vigia = 0;
+async function planB() {   // sin hilo aparte: el mismo núcleo corre en la página, con tajadas de cálculo más cortas
+  if (enPagina || listo) return; enPagina = true;
+  try { window.sim?.terminate?.(); } catch (e) {}
+  window.nota(T.planB);
+  const {crearSimulacion} = await import('./simcore.js');
+  const recibir = crearSimulacion(m => alMensaje({data: m}), {tajada: 0.012});
+  window.sim = {postMessage: m => setTimeout(() => recibir(m), 0)};
+  window.ultimoAvance = performance.now();
+  window.sim.postMessage({tipo: 'iniciar'});
+}
+window.arrancar = () => {
+  window.ultimoAvance = performance.now();
+  const t0 = performance.now();
+  vigia = setInterval(() => {
+    if (listo) return clearInterval(vigia);
+    if (!vivo && !enPagina && performance.now() - t0 > 12000) planB();                  // el hilo nunca respondió
+    else if (performance.now() - window.ultimoAvance > 25000) window.lenta();          // la descarga no avanza
+  }, 1000);
+  let w;
+  try { w = new Worker(new URL('./sim.js', import.meta.url), {type: 'module'}); }
+  catch (e) { return planB(); }
+  window.sim = w;
+  w.onerror = e => { if (!vivo) planB(); else window.falla(e.message || 'worker'); };
+  w.onmessage = alMensaje;
   w.postMessage({tipo: 'iniciar'});
 };
 document.addEventListener('visibilitychange', () => { visible = !document.hidden; window.sim?.postMessage({tipo: 'pausa', valor: document.hidden}); });
