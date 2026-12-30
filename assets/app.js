@@ -294,6 +294,19 @@
   $('#limpiar')?.addEventListener('click', () => { F.cat = '*'; F.tec.clear(); aplicar(); });
   $$('.card, .bento > div').forEach(el => el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px'); }));
 
+  /* ---------- Humanoide G1: el video se reproduce solo a la vista; el simulador se carga al pedirlo ---------- */
+  const g1 = $('#g1-escena');
+  if (g1) {
+    const v = $('#g1-video'), ir = $('#g1-boton').parentElement, x = $('#g1-cerrar');
+    if (!quieto && 'IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !v.hidden) v.play().catch(() => {}); else v.pause(); }), { threshold: .2 }).observe(g1);
+    $('#g1-boton').addEventListener('click', () => {
+      const f = document.createElement('iframe'); f.src = g1.dataset.src; f.title = 'Unitree G1'; f.allow = 'fullscreen; gamepad';
+      v.pause(); v.hidden = ir.hidden = true; v.style.display = ir.style.display = 'none'; g1.classList.add('viva'); g1.appendChild(f); x.hidden = false;
+      g1.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'center' }); f.addEventListener('load', () => f.contentWindow.focus());
+    });
+    x.addEventListener('click', () => { g1.querySelector('iframe')?.remove(); g1.classList.remove('viva'); v.hidden = ir.hidden = false; v.style.display = ir.style.display = ''; x.hidden = true; if (!quieto) v.play().catch(() => {}); });
+  }
+
   /* ---------- Simuladores: se abren dentro de la página, en un visor (el iframe se carga solo al pedirlo) ---------- */
   const visor = $('#visor');
   if (visor) {

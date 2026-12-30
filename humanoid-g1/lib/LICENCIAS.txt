@@ -1,0 +1,8 @@
+Third-party components bundled with this simulator
+
+- MuJoCo 4.2.0 (mujoco.js, mujoco.wasm) - Google DeepMind. Apache License 2.0. https://github.com/google-deepmind/mujoco
+- three.js r160 (three.module.min.js) - Three.js Authors. MIT License. https://github.com/mrdoob/three.js
+- Unitree G1 model (datos/modelo.xml, datos/mallas.bin: simplified meshes) - BSD 3-Clause, HangZhou YuShu
+  TECHNOLOGY CO.,LTD. ("Unitree Robotics"), via MuJoCo Menagerie. Full text: LICENSE_unitree_g1.txt
+  https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1
+- Human motion references derived from the CMU Graphics Lab Motion Capture Database. http://mocap.cs.cmu.edu

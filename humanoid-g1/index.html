@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta property="og:title" content="Drive a Unitree G1 humanoid with AI · live simulator"><meta property="og:description" content="A neural network trained with reinforcement learning on human motion capture walks, runs, turns, takes pushes and crosses rough terrain. Physics, AI and 3D run entirely in your browser."><meta property="og:image" content="https://viccorari.github.io/humanoid-g1/og.jpg"><meta property="og:type" content="website"><meta property="og:url" content="https://viccorari.github.io/humanoid-g1/"><meta name="description" content="A neural network trained with reinforcement learning on human motion capture walks, runs, turns, takes pushes and crosses rough terrain. Physics, AI and 3D run entirely in your browser."><meta name="twitter:card" content="summary_large_image"><title>Unitree G1 · live simulator</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --fondo: #0e131b; --panel: rgba(16, 22, 32, .86); --borde: #2a3646; --tinta: #eef2f6; --tinta2: #a3b1c2;
+    --acento: #4c9dff; --acento-tinta: #06203f; --ambar: #ffc46e; --rojo: #ff6b5e; --boton: #1c2634; --boton-activo: #26364b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fondo); color: var(--tinta); overflow: hidden;
+    font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  canvas#vista { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .capa { position: fixed; z-index: 2; }
+  #cabecera { top: max(10px, env(safe-area-inset-top)); left: 14px; right: 14px; pointer-events: none; display: grid; gap: 8px; justify-items: start; }
+  #titulo h1 { margin: 0; font-size: 17px; font-weight: 700; text-shadow: 0 1px 3px #000a; }
+  #titulo p { margin: 2px 0 0; font-size: 12.5px; color: var(--tinta2); text-shadow: 0 1px 3px #000a; }
+  #datos { background: var(--panel); border: 1px solid var(--borde);
+    border-radius: 10px; padding: 8px 12px; font-variant-numeric: tabular-nums; font-size: 13.5px; pointer-events: none; min-width: 190px; }
+  #datos div { display: flex; justify-content: space-between; gap: 14px; }
+  #datos span:first-child { color: var(--tinta2); }
+  #aviso { top: 42%; left: 50%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--borde);
+    border-radius: 12px; padding: 14px 20px; font-size: 16px; text-align: center; max-width: min(92vw, 520px); }
+  #aviso[hidden] { display: none; }
+  #aviso.error { border-color: var(--rojo); }
+  #mandos { left: 0; right: 0; bottom: 0; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); background: var(--panel);
+    border-top: 1px solid var(--borde); display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .fila > .rotulo { flex: 0 0 74px; color: var(--tinta2); font-size: 12.5px; }
+  .fila[hidden] { display: none; }
+  button:disabled { opacity: .45; cursor: default; }
+  .grupo { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+  button { font: inherit; color: var(--tinta); background: var(--boton); border: 1px solid var(--borde); border-radius: 9px;
+    min-height: 42px; min-width: 46px; padding: 6px 11px; cursor: pointer; touch-action: manipulation; user-select: none; }
+  button small { display: block; font-size: 10.5px; color: var(--tinta2); line-height: 1.1; }
+  button:hover { background: var(--boton-activo); }
+  button:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+  button.activo { background: var(--acento); color: var(--acento-tinta); border-color: var(--acento); font-weight: 700; }
+  button.activo small { color: var(--acento-tinta); }
+  button.pulsado { background: var(--ambar); color: #3a2500; border-color: var(--ambar); }
+  #ayuda { color: var(--tinta2); font-size: 11.5px; }
+  #ayuda { flex: 1 0 100%; }
+  @media (min-width: 900px) {                                    /* dos filas por renglón: el panel no tapa al robot */
+    #mandos { grid-template-columns: auto minmax(0, 1fr); column-gap: 28px; }
+    .fila:first-child, .fila:last-child { grid-column: 1 / -1; }
+    #f-terreno { grid-column: 1 / -1; }
+  }
+  @media (max-width: 640px) {
+    #titulo h1 { font-size: 15px; }
+    #titulo p, #ayuda { display: none; }
+    #datos { font-size: 12.5px; padding: 6px 10px; min-width: 168px; }
+    #mandos { gap: 7px; padding-top: 8px; }
+    .fila { flex-wrap: nowrap; gap: 6px; }
+    .fila > .rotulo { flex: 0 0 auto; width: 58px; font-size: 11.5px; }
+    .grupo { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+    .grupo::-webkit-scrollbar { display: none; }
+    button { flex: 0 0 auto; min-width: 44px; padding: 5px 9px; white-space: nowrap; }
+  }
+  #velo { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+    background: radial-gradient(60% 60% at 50% 40%, #1a2a40, #0e131b); }
+  #velo[hidden] { display: none; }
+  .tarjeta { width: 100%; max-width: 500px; background: #131b27; border: 1px solid var(--borde); border-radius: 16px; padding: 22px; }
+  .tarjeta[hidden] { display: none; }
+  .tarjeta h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.2; }
+  .tarjeta p { margin: 0 0 12px; color: var(--tinta2); }
+  .tarjeta ul { margin: 0 0 18px; padding-left: 18px; color: var(--tinta2); font-size: 13.5px; } .tarjeta li { margin: 5px 0; }
+  .tarjeta .ac { display: flex; gap: 10px; flex-wrap: wrap; }
+  .tarjeta .ac button { background: var(--acento); color: var(--acento-tinta); border-color: var(--acento); font-weight: 700; flex: 1 1 200px; }
+  .tarjeta .ac a { color: var(--tinta); text-decoration: none; border: 1px solid var(--borde); border-radius: 9px; padding: 10px 14px; }
+  .barra { height: 9px; border-radius: 6px; background: var(--boton); overflow: hidden; } .barra i { display: block; height: 100%; width: 0; background: var(--acento); transition: width .2s; }
+  #c-txt { margin: 8px 0 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #c-et { list-style: none; padding: 0; margin: 0; } #c-et li::before { content: "○"; display: inline-block; width: 20px; }
+  #c-et .hecha::before { content: "✓"; color: #5ccb8f; } #c-et .activa { color: var(--tinta); font-weight: 600; } #c-et .activa::before { content: "●"; color: var(--acento); }
+  #c-err { color: var(--rojo); margin-top: 12px; } #c-err button { margin-left: 8px; }
+</style>
+</head>
+<body>
+<canvas id="vista" aria-label="3D view of the robot"></canvas>
+
+<div id="cabecera" class="capa">
+<div id="titulo">
+  <h1 data-t="titulo">Unitree G1 · walks, runs, turns and withstands pushes</h1>
+  <p data-t="sub">Physics simulation running in your browser · motions learned from human motion capture</p>
+</div>
+
+<div id="datos" aria-live="off">
+  <div><span data-t="orden">Command</span><b id="d-orden">—</b></div>
+  <div><span data-t="vel">Speed</span><b id="d-vel">—</b></div>
+  <div><span data-t="rumbo">Heading</span><b id="d-rumbo">—</b></div>
+  <div><span data-t="tiempo">Time</span><b id="d-t">—</b></div>
+  <div><span data-t="mando">Gamepad</span><b id="d-mando">not connected</b></div>
+</div>
+</div>
+
+<div id="aviso" class="capa" role="status" hidden></div>
+<div id="velo" role="dialog" aria-modal="true" aria-labelledby="v-tit">
+  <div class="tarjeta" id="v-aviso">
+    <h2 id="v-tit" data-t="v_tit">Drive a humanoid robot with AI</h2>
+    <p data-t="v_txt">The physics, the neural network and the 3D view all run on your device. No server does the work.</p>
+    <ul>
+      <li data-t="v_1">It downloads about 4 MB the first time.</li>
+      <li data-t="v_2">It uses your processor and graphics while it is open, and pauses when you switch tabs.</li>
+      <li data-t="v_3">On older phones or laptops it may run slowly, warm up the device or use battery.</li>
+    </ul>
+    <div class="ac"><button id="v-ir" data-t="v_ir">Start simulator</button><a href="../" target="_top" data-t="v_volver">Portfolio</a></div>
+  </div>
+  <div class="tarjeta" id="v-carga" hidden>
+    <h2 data-t="c_tit">Loading the simulator…</h2>
+    <div class="barra"><i id="c-barra"></i></div>
+    <p id="c-txt"></p>
+    <ul id="c-et"><li data-e="motor" data-t="c_motor">Physics engine (MuJoCo)</li><li data-e="robot" data-t="c_robot">G1 robot and human motion</li><li data-e="red" data-t="c_red">Neural network and terrain</li><li data-e="escena" data-t="c_escena">3D scene</li></ul>
+    <p id="c-err" hidden></p>
+  </div>
+</div>
+
+
+<div id="mandos" class="capa">
+  <div class="fila">
+    <span data-t="vel" class="rotulo">Speed</span>
+    <div class="grupo" id="g-vel"></div>
+  </div>
+  <div class="fila">
+    <span data-t="giro" class="rotulo">Turn</span>
+    <div class="grupo">
+      <button id="b-izq" aria-label="Turn left (hold)" data-t="izq">◀ left</button>
+      <button id="b-der" aria-label="Turn right (hold)" data-t="der">right ▶</button>
+    </div>
+  </div>
+  <div class="fila">
+    <span data-t="empuje" class="rotulo">Push</span>
+    <div class="grupo" id="g-emp">
+      <button data-t="e_atras" data-e="atras">from behind</button>
+      <button data-t="e_delante" data-e="delante">from the front</button>
+      <button data-t="e_izq" data-e="izq">from the left</button>
+      <button data-t="e_der" data-e="der">from the right</button>
+      <button id="b-fuerza" aria-label="Change the push force">200 N</button>
+    </div>
+  </div>
+  <div class="fila" id="f-terreno" hidden>
+    <span data-t="terreno" class="rotulo">Terrain</span>
+    <div class="grupo" id="g-ter">
+      <button id="b-nivel" aria-label="Change the terrain difficulty">Difficulty: gentle</button>
+    </div>
+  </div>
+  <div class="fila">
+    <span data-t="sesion" class="rotulo">Session</span>
+    <div class="grupo">
+      <button data-t="pausa" id="b-pausa">Pause</button>
+      <button data-t="reinicio" id="b-reinicio">Reset</button>
+      <button data-t="cam_libre" id="b-camara">Camera: free</button>
+    </div>
+    <span id="ayuda" data-t="ayuda">Keyboard: ↑ ↓ speed · ← → turn · space push · P pause · R reset · Gamepad: left stick speed, right stick turn, A push, B reset · drag to move the camera</span>
+  </div>
+</div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

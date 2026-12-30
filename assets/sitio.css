@@ -144,3 +144,15 @@ footer { padding: 28px 0 44px; color: var(--tx2); font-size: 13px; } footer .w {
 @media print { nav, canvas, #terminal, #filtros, .cinta, #progreso { display: none; } .rev { opacity: 1; transform: none; } }
 
 .card .im img[src$=".webp"] { object-fit: contain; background: #090c10; }
+
+/* ---- Humanoide G1: pieza principal ---- */
+.g1 { background: linear-gradient(180deg, color-mix(in srgb, var(--ac2) 9%, var(--bg)), var(--bg)); }
+.g1 .eti .punto { margin-right: 8px; }
+.escena { position: relative; margin-top: 28px; border: 1px solid var(--bd); border-radius: 20px; overflow: hidden; background: #1a2a40; box-shadow: var(--som); aspect-ratio: 16 / 9; }
+.escena video, .escena iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; display: block; }
+.escena.viva { aspect-ratio: auto; height: min(84svh, 780px); }
+.g1-ir { position: absolute; inset: auto 0 0 0; padding: 70px 24px 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; background: linear-gradient(transparent, rgba(8, 14, 22, .86)); color: #d5e0ea; font-size: 13.5px; }
+.g1-ir .btn { margin: 0; font-size: 17px; padding: 14px 24px; cursor: pointer; }
+.g1-barra { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 30px; font-size: 12.5px; color: var(--tx2); }
+.g1-pie { margin: 22px 0 0; font-size: 13.5px; color: var(--tx2); max-width: 75ch; }
+@media (max-width: 700px) { .escena { aspect-ratio: 4 / 5; border-radius: 16px; } .g1-ir { padding: 60px 16px 16px; } .g1-ir .btn { width: 100%; text-align: center; } }
